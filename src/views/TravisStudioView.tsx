@@ -23,11 +23,22 @@ import {
   Download,
   Rocket,
   Loader2,
-  Upload
+  Upload,
+  Lock,
+  ArrowUpRight,
+  X
 } from 'lucide-react';
 
 export const TravisStudioView = () => {
   const { perfil, empresa } = useAuth();
+
+  // Verifica si la empresa tiene GEMI AI habilitado (Plan Pro o Multisucursal)
+  const tieneAccesoIA =
+    Boolean((empresa as any)?.modulo_ia) ||
+    (empresa as any)?.plan_tier === 'pro' ||
+    (empresa as any)?.plan_tier === 'multisucursal';
+
+  const [mostrarAvisoUpgrade, setMostrarAvisoUpgrade] = useState(false);
 
   // Estado general
   const [vista, setVista] = useState<'dashboard' | 'crear_manual' | 'studio'>('dashboard');
@@ -61,7 +72,10 @@ export const TravisStudioView = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const cargarTodo = async () => {
-    if (!empresa?.id) return;
+    if (!empresa?.id || !tieneAccesoIA) {
+      setCargando(false);
+      return;
+    }
     try {
       setCargando(true);
       const [opps, camps, kit] = await Promise.all([
@@ -81,7 +95,105 @@ export const TravisStudioView = () => {
 
   useEffect(() => {
     cargarTodo();
-  }, [empresa?.id]);
+  }, [empresa?.id, tieneAccesoIA]);
+
+  // Pantalla de bloqueo comercial para Plan Base (sin GEMI AI)
+  if (!tieneAccesoIA) {
+    return (
+      <div className="max-w-3xl mx-auto p-4 md:p-8 min-h-[75vh] flex items-center justify-center">
+        <div className="w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-6 md:p-10 text-center space-y-6 shadow-2xl">
+          <div className="w-20 h-20 rounded-3xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center mx-auto">
+            <Lock className="w-10 h-10 text-sky-400" />
+          </div>
+
+          <div className="space-y-2 max-w-xl mx-auto">
+            <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">
+              Disponible en Plan Pro y Plan Multisucursal
+            </span>
+            <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
+              ¿Querés tener tu inteligencia artificial que te ayude a vender más?
+            </h1>
+            <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
+              <strong>GEMI AI</strong> analiza tu stock, costos y márgenes reales para armar campañas, textos y piezas listas para publicar sin que pierdas tiempo calculando a mano.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left max-w-2xl mx-auto text-xs">
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <p className="font-black text-white">Detecta oportunidades</p>
+              <p className="text-slate-400 leading-relaxed">
+                Identifica prendas con stock parado o productos estrella para mover rotación.
+              </p>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <p className="font-black text-white">Cuida tus márgenes</p>
+              <p className="text-slate-400 leading-relaxed">
+                Simula descuentos sobre tus costos reales para que nunca vendas a pérdida.
+              </p>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <p className="font-black text-white">Arma textos y piezas</p>
+              <p className="text-slate-400 leading-relaxed">
+                Redacta copies y genera gráficas con los colores de tu marca en segundos.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-2 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMostrarAvisoUpgrade(true)}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs md:text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg shadow-sky-500/15"
+            >
+              Cambiar a plan superior
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+            <p className="text-[11px] text-slate-500">
+              Pasá al <strong>Plan Pro</strong> o <strong>Plan Multisucursal</strong> para desbloquear GEMI AI.
+            </p>
+          </div>
+        </div>
+
+        {mostrarAvisoUpgrade && (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 text-left shadow-2xl">
+              <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                    Planes Superiores
+                  </span>
+                  <h3 className="text-base font-black text-white mt-0.5">
+                    Pasá a Plan Pro o Plan Multisucursal
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMostrarAvisoUpgrade(false)}
+                  className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Tu comercio está actualmente en el <strong>Plan Base</strong>. Para activar <strong>GEMI AI</strong> podés subir al <strong>Plan Pro</strong> o al <strong>Plan Multisucursal</strong>.
+              </p>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMostrarAvisoUpgrade(false)}
+                  className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer"
+                >
+                  Entendido
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // Iniciar campaña desde una oportunidad detectada
   const handleAccionarOportunidad = async (op: OportunidadCampana) => {
@@ -246,22 +358,18 @@ export const TravisStudioView = () => {
     const accent = brandKit?.color_acento || '#0EA5E9';
     const sim = calcularSimulacion();
 
-    // Fondo base
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
-    // Marco editorial sutil
     ctx.strokeStyle = accent;
     ctx.lineWidth = 6;
     ctx.strokeRect(48, 48, width - 96, height - 96);
 
-    // Encabezado marca
     ctx.fillStyle = textCol;
     ctx.font = '900 42px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText((brandKit?.nombre_marca || empresa?.nombre || 'MARCA').toUpperCase(), width / 2, 140);
 
-    // Badge descuento
     ctx.fillStyle = accent;
     ctx.fillRect(width / 2 - 220, 185, 440, 74);
     ctx.fillStyle = '#090D16';
@@ -403,7 +511,6 @@ export const TravisStudioView = () => {
       {/* ================================================================= */}
       {vista === 'dashboard' && (
         <div className="space-y-8">
-          {/* Bloque A: Radar de Oportunidades */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs uppercase tracking-wider font-black text-slate-400">
@@ -470,7 +577,6 @@ export const TravisStudioView = () => {
             )}
           </section>
 
-          {/* Bloque B: Campañas del Comercio */}
           <section className="space-y-3">
             <h2 className="text-xs uppercase tracking-wider font-black text-slate-400">
               Tus Campañas ({campanas.length})
@@ -617,7 +723,6 @@ export const TravisStudioView = () => {
       {/* ================================================================= */}
       {vista === 'studio' && detalle && (
         <div className="space-y-6">
-          {/* Barra de progreso de 4 pasos */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 bg-slate-900/80 p-2 rounded-2xl border border-slate-800 text-xs">
             {[
               { num: 1, label: '1. Estrategia y Margen', icon: Sliders },
@@ -644,7 +749,6 @@ export const TravisStudioView = () => {
             })}
           </div>
 
-          {/* PASO 1: PROMOTION ENGINE */}
           {pasoStudio === 1 && (() => {
             const sim = calcularSimulacion();
             return (
@@ -739,7 +843,6 @@ export const TravisStudioView = () => {
             );
           })()}
 
-          {/* PASO 2: COPYWRITING ENGINE */}
           {pasoStudio === 2 && (
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -783,7 +886,6 @@ export const TravisStudioView = () => {
             </div>
           )}
 
-          {/* PASO 3: CREATIVE STUDIO (COMPOSICIÓN CONTROLADA) */}
           {pasoStudio === 3 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
@@ -872,7 +974,6 @@ export const TravisStudioView = () => {
             </div>
           )}
 
-          {/* PASO 4: CALENDARIO Y ACTIVACIÓN */}
           {pasoStudio === 4 && (
             <div className="max-w-2xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 text-xs">
               <h3 className="text-base font-black text-white">Plan de Ejecución y Activación</h3>
@@ -919,7 +1020,6 @@ export const TravisStudioView = () => {
         </div>
       )}
 
-      {/* Modal Brand Kit */}
       {empresa?.id && (
         <BrandKitModal
           abierto={modalBrandKit}
