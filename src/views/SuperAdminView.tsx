@@ -49,6 +49,12 @@ const MODULOS_DISPONIBLES = [
   { key: 'modulo_cursos', label: 'Cursos / Videos' }
 ] as const;
 
+const TIPOS_LOCAL = [
+  { value: 'indumentaria', label: 'Indumentaria' },
+  { value: 'gastronomia', label: 'Gastronomía' },
+  { value: 'general', label: 'General' }
+] as const;
+
 const PRESETS_PLAN: Record<
   PlanTier,
   {
@@ -102,6 +108,7 @@ interface EmpresaMetricas {
   empresa_id: string;
   nombre: string;
   rubro: string;
+  rubro_categoria?: string;
   es_marca_interna: boolean;
   activa: boolean;
   estado_suscripcion: string;
@@ -226,7 +233,7 @@ export const SuperAdminView = () => {
 
     const { data: empsBase } = await supabase
       .from('empresas')
-      .select('id, plan_tier, limite_usuarios, modulo_ia, modulo_tiendanube, modulo_api_web, modulo_cursos, cursos_libre_eleccion');
+      .select('id, rubro_categoria, plan_tier, limite_usuarios, modulo_ia, modulo_tiendanube, modulo_api_web, modulo_cursos, cursos_libre_eleccion');
 
     const mapaEmpresas = new Map((empsBase || []).map((row: any) => [row.id, row]));
 
@@ -234,6 +241,7 @@ export const SuperAdminView = () => {
       const extra = mapaEmpresas.get(m.empresa_id);
       return {
         ...m,
+        rubro_categoria: extra?.rubro_categoria || 'indumentaria',
         plan_tier: extra?.plan_tier || 'base',
         limite_usuarios: extra?.limite_usuarios ?? 2,
         modulo_ia: Boolean(extra?.modulo_ia),
@@ -289,6 +297,24 @@ export const SuperAdminView = () => {
       modulo_cursos: preset.modulo_cursos,
       cursos_libre_eleccion: preset.cursos_libre_eleccion
     });
+  };
+
+  const handleCambiarTipoLocalRapido = async (emp: EmpresaMetricas, nuevoTipo: string) => {
+    const { error } = await supabase
+      .from('empresas')
+      .update({ rubro_categoria: nuevoTipo })
+      .eq('id', emp.empresa_id);
+
+    if (error) {
+      alert('Error guardando tipo de local: ' + error.message);
+      return;
+    }
+
+    setEmpresas((prev) =>
+      prev.map((item) =>
+        item.empresa_id === emp.empresa_id ? { ...item, rubro_categoria: nuevoTipo } : item
+      )
+    );
   };
 
   const abrirConfiguracionArcaCliente = async (emp: EmpresaMetricas) => {
@@ -531,6 +557,7 @@ export const SuperAdminView = () => {
     const { error: tierError } = await supabase
       .from('empresas')
       .update({
+        rubro_categoria: target.rubro_categoria || 'indumentaria',
         plan_tier: tierNormalizado,
         limite_usuarios: Number(target.limite_usuarios ?? (tierNormalizado === 'base' ? 2 : 999)),
         modulo_ia: Boolean(target.modulo_ia),
@@ -717,7 +744,6 @@ export const SuperAdminView = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6 max-w-7xl mx-auto space-y-6 pb-20">
-      {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div>
           <div className="flex items-center gap-2">
@@ -727,7 +753,7 @@ export const SuperAdminView = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Gestión de planes (Base, Pro, Multisucursal), cursos MP4, importación masiva, e-commerce y ARCA.
+            Gestión de planes (Base, Pro, Multisucursal), rubros, cursos MP4, importación masiva, e-commerce y ARCA.
           </p>
         </div>
 
@@ -891,6 +917,19 @@ export const SuperAdminView = () => {
                       <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30">
                         Plan {tierLabel}
                       </span>
+
+                      <select
+                        value={emp.rubro_categoria || 'indumentaria'}
+                        onChange={(e) => handleCambiarTipoLocalRapido(emp, e.target.value)}
+                        title="Tipo de local / rubro"
+                        className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-950 text-sky-300 border border-slate-700 cursor-pointer"
+                      >
+                        {TIPOS_LOCAL.map((t) => (
+                          <option key={t.value} value={t.value} className="bg-slate-950 text-white">
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <p className="text-xs text-slate-400">
                       {emp.nombre_dueno || 'Sin dueño'} ·{' '}
@@ -1222,7 +1261,13 @@ export const SuperAdminView = () => {
       <SuperAdminCursosModal
         isOpen={modalCursosAbierto}
         onClose={() => setModalCursosAbierto(false)}
-        empresas={empresas.map((e) => ({ empresa_id: e.empresa_id, nombre: e.nombre }))}
+        empresas={empresas.map((e) => ({
+          empresa_id: e.empresa_id,
+          nombre: e.nombre,
+          rubro_categoria: e.rubro_categoria,
+          modulo_cursos: e.modulo_cursos,
+          plan_tier: e.plan_tier
+        }))}
       />
 
       {/* MODAL E-COMMERCE: TIENDANUBE & API WEB PROPIA */}
@@ -1555,9 +1600,36 @@ export const SuperAdminView = () => {
               </label>
             </div>
 
+            {/* 1. Tipo de Local al principio para que quede catalogado */}
+            <div className="bg-slate-950/90 border border-sky-500/30 rounded-xl p-3.5 space-y-2">
+              <label className="block text-xs font-black uppercase tracking-wider text-sky-400">
+                1. Tipo de Local / Rubro (queda guardado para el local y sus cursos)
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {TIPOS_LOCAL.map((tipo) => {
+                  const activo = (editando.rubro_categoria || 'indumentaria') === tipo.value;
+                  return (
+                    <button
+                      key={tipo.value}
+                      type="button"
+                      onClick={() => setEditando({ ...editando, rubro_categoria: tipo.value })}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                        activo
+                          ? 'bg-sky-500/20 border-sky-400 text-white'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {tipo.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Nivel de Plan */}
             <div className="space-y-2">
               <span className="block text-xs font-bold text-slate-400">
-                Nivel de Plan (aplica módulos automáticamente, podés ajustar abajo)
+                2. Nivel de Plan (aplica módulos automáticamente, podés ajustar abajo)
               </span>
               <div className="grid grid-cols-3 gap-2">
                 {(['base', 'pro', 'multisucursal'] as PlanTier[]).map((tier) => {
