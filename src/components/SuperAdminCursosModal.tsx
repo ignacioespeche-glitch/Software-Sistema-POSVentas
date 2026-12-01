@@ -2,28 +2,61 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Film, Upload, Trash2, X, Check } from 'lucide-react';
 
+export interface EmpresaCursoOption {
+  empresa_id: string;
+  nombre: string;
+  rubro_categoria?: string;
+  modulo_cursos?: boolean;
+  plan_tier?: string;
+}
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  empresas: { empresa_id: string; nombre: string }[];
+  empresas: EmpresaCursoOption[];
 }
+
+const CATEGORIAS_RUBRO = [
+  { value: 'indumentaria', label: 'Indumentaria' },
+  { value: 'gastronomia', label: 'Gastronomía' },
+  { value: 'general', label: 'General (Todos los rubros)' }
+];
 
 export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
   const [cursos, setCursos] = useState<any[]>([]);
   const [titulo, setTitulo] = useState('');
   const [modulo, setModulo] = useState('Ventas & Caja');
+  const [rubroCategoria, setRubroCategoria] = useState<string>('indumentaria');
+  const [paraTodosLosLocales, setParaTodosLosLocales] = useState<boolean>(true);
   const [duracion, setDuracion] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [archivoMp4, setArchivoMp4] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
 
-  // Asignación para Plan Pro
-  const [empresaAsignarId, setEmpresaAsignarId] = useState<string>(empresas[0]?.empresa_id || '');
+  // Filtro de categoría en la biblioteca
+  const [filtroRubroBiblioteca, setFiltroRubroBiblioteca] = useState<string>('todos');
+
+  // Solo locales capacitados (Plan Pro o Multisucursal o modulo_cursos activo)
+  const empresasCapacitadas = empresas.filter(
+    (e) =>
+      Boolean(e.modulo_cursos) ||
+      e.plan_tier === 'pro' ||
+      e.plan_tier === 'multisucursal'
+  );
+
+  const [empresaAsignarId, setEmpresaAsignarId] = useState<string>(
+    empresasCapacitadas[0]?.empresa_id || ''
+  );
   const [cursosAsignadosIds, setCursosAsignadosIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (empresas.length > 0 && !empresaAsignarId) {
-      setEmpresaAsignarId(empresas[0].empresa_id);
+    if (empresasCapacitadas.length > 0) {
+      const existeActual = empresasCapacitadas.some((e) => e.empresa_id === empresaAsignarId);
+      if (!existeActual) {
+        setEmpresaAsignarId(empresasCapacitadas[0].empresa_id);
+      }
+    } else {
+      setEmpresaAsignarId('');
     }
   }, [empresas, empresaAsignarId]);
 
@@ -86,6 +119,8 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
         titulo: titulo.trim(),
         descripcion: descripcion.trim() || null,
         modulo: modulo.trim() || 'General',
+        rubro_categoria: rubroCategoria,
+        para_todos_los_locales: paraTodosLosLocales,
         duracion_texto: duracion.trim() || null,
         video_url: pubData.publicUrl,
         storage_path: filePath,
@@ -136,6 +171,11 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
     cargarCursos();
   };
 
+  const cursosBibliotecaFiltrados =
+    filtroRubroBiblioteca === 'todos'
+      ? cursos
+      : cursos.filter((c) => (c.rubro_categoria || 'indumentaria') === filtroRubroBiblioteca);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-4xl w-full p-6 space-y-6 my-auto shadow-2xl">
@@ -177,6 +217,20 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
+                <label className="block text-slate-400 font-bold mb-1">Categoría de Local</label>
+                <select
+                  value={rubroCategoria}
+                  onChange={(e) => setRubroCategoria(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
+                >
+                  {CATEGORIAS_RUBRO.map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="block text-slate-400 font-bold mb-1">Módulo</label>
                 <input
                   type="text"
@@ -185,17 +239,29 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
                 />
               </div>
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Duración (opcional)</label>
-                <input
-                  type="text"
-                  placeholder="Ej. 04:20"
-                  value={duracion}
-                  onChange={(e) => setDuracion(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
-                />
-              </div>
             </div>
+
+            <div>
+              <label className="block text-slate-400 font-bold mb-1">Duración (opcional)</label>
+              <input
+                type="text"
+                placeholder="Ej. 04:20"
+                value={duracion}
+                onChange={(e) => setDuracion(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-2.5 rounded-xl cursor-pointer">
+              <input
+                type="checkbox"
+                checked={paraTodosLosLocales}
+                onChange={(e) => setParaTodosLosLocales(e.target.checked)}
+              />
+              <span className="font-bold text-slate-200">
+                Todos los locales de esta categoría (aplica automáticamente al rubro)
+              </span>
+            </label>
 
             <div>
               <label className="block text-slate-400 font-bold mb-1">Descripción breve</label>
@@ -230,31 +296,50 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
             </button>
           </form>
 
-          {/* Biblioteca y asignación para Plan Pro */}
+          {/* Biblioteca por categoría y asignación solo a locales capacitados */}
           <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <h4 className="font-black text-sm text-white">2. Biblioteca & Asignación (Plan Pro)</h4>
-            <div>
-              <label className="block text-slate-400 font-bold mb-1">
-                Asignar cursos puntuales a empresa (Plan Pro):
-              </label>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="font-black text-sm text-white">2. Biblioteca por Rubro & Asignación</h4>
               <select
-                value={empresaAsignarId}
-                onChange={(e) => setEmpresaAsignarId(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
+                value={filtroRubroBiblioteca}
+                onChange={(e) => setFiltroRubroBiblioteca(e.target.value)}
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-[11px] font-bold text-sky-400"
               >
-                {empresas.map((emp) => (
-                  <option key={emp.empresa_id} value={emp.empresa_id}>
-                    {emp.nombre}
-                  </option>
-                ))}
+                <option value="todos">Todos los rubros</option>
+                <option value="indumentaria">Indumentaria</option>
+                <option value="gastronomia">Gastronomía</option>
+                <option value="general">General</option>
               </select>
             </div>
 
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {cursos.length === 0 ? (
-                <p className="text-center text-slate-500 py-8">Todavía no subiste videos.</p>
+            <div>
+              <label className="block text-slate-400 font-bold mb-1">
+                Locales capacitados (Pro / Multisucursal):
+              </label>
+              {empresasCapacitadas.length === 0 ? (
+                <p className="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+                  No hay locales habilitados para cursos en este momento (los locales en Plan Base no figuran acá).
+                </p>
               ) : (
-                cursos.map((c) => {
+                <select
+                  value={empresaAsignarId}
+                  onChange={(e) => setEmpresaAsignarId(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
+                >
+                  {empresasCapacitadas.map((emp) => (
+                    <option key={emp.empresa_id} value={emp.empresa_id}>
+                      {emp.nombre} ({(emp.rubro_categoria || 'indumentaria').toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {cursosBibliotecaFiltrados.length === 0 ? (
+                <p className="text-center text-slate-500 py-8">No hay videos para este filtro.</p>
+              ) : (
+                cursosBibliotecaFiltrados.map((c) => {
                   const asignado = cursosAsignadosIds.includes(c.id);
                   return (
                     <div
@@ -263,22 +348,27 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
                     >
                       <div className="min-w-0">
                         <p className="font-bold text-white truncate">{c.titulo}</p>
-                        <span className="text-[10px] text-slate-400 uppercase">{c.modulo}</span>
+                        <span className="text-[10px] text-slate-400 uppercase">
+                          {(c.rubro_categoria || 'indumentaria')} · {c.modulo}
+                          {c.para_todos_los_locales ? ' · Todos los locales del rubro' : ''}
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleAsignacion(c.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                            asignado
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                          }`}
-                        >
-                          {asignado && <Check className="w-3 h-3" />}
-                          {asignado ? 'Asignado' : 'Asignar'}
-                        </button>
+                        {empresasCapacitadas.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAsignacion(c.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                              asignado
+                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            }`}
+                          >
+                            {asignado && <Check className="w-3 h-3" />}
+                            {asignado ? 'Asignado' : 'Asignar'}
+                          </button>
+                        )}
 
                         <button
                           type="button"

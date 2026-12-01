@@ -17,6 +17,8 @@ interface CursoSaaS {
   titulo: string;
   descripcion: string | null;
   modulo: string;
+  rubro_categoria?: string | null;
+  para_todos_los_locales?: boolean | null;
   duracion_texto: string | null;
   video_url: string;
   orden: number;
@@ -35,6 +37,7 @@ export const CursosView = () => {
   const libreEleccion =
     Boolean((empresa as any)?.cursos_libre_eleccion) ||
     planTier === 'multisucursal';
+  const rubroEmpresa = ((empresa as any)?.rubro_categoria || 'indumentaria').toLowerCase();
 
   const [cursos, setCursos] = useState<CursoSaaS[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -61,9 +64,11 @@ export const CursosView = () => {
         .order('orden', { ascending: true })
         .order('created_at', { ascending: false });
 
-      let listaFinal = (todosCursos as CursoSaaS[]) || [];
+      let lista = ((todosCursos as CursoSaaS[]) || []).filter((c) => {
+        const rubroCurso = (c.rubro_categoria || 'indumentaria').toLowerCase();
+        return rubroCurso === 'general' || rubroCurso === rubroEmpresa;
+      });
 
-      // En Plan Pro ve los cursos asignados a su empresa (si no hay asignaciones cargadas aún, muestra los primeros para no dejarlo vacío)
       if (!libreEleccion) {
         const { data: asignados } = await supabase
           .from('saas_cursos_asignados')
@@ -71,20 +76,26 @@ export const CursosView = () => {
           .eq('empresa_id', empresa.id);
 
         const idsAsignados = new Set((asignados || []).map((a: any) => a.curso_id));
-        if (idsAsignados.size > 0) {
-          listaFinal = listaFinal.filter((c) => idsAsignados.has(c.id));
-        }
+        const filtradosPro = lista.filter(
+          (c) => Boolean(c.para_todos_los_locales) || idsAsignados.has(c.id)
+        );
+        lista = filtradosPro.length > 0 ? filtradosPro : lista;
       }
 
-      setCursos(listaFinal);
-      if (listaFinal.length > 0) {
-        setCursoActivo((prev) => prev || listaFinal[0]);
+      setCursos(lista);
+      if (lista.length > 0) {
+        setCursoActivo((prev) => {
+          if (prev && lista.some((item) => item.id === prev.id)) return prev;
+          return lista[0];
+        });
+      } else {
+        setCursoActivo(null);
       }
       setCargando(false);
     };
 
     cargarCursos();
-  }, [empresa?.id, tieneCursos, libreEleccion]);
+  }, [empresa?.id, tieneCursos, libreEleccion, rubroEmpresa]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -105,11 +116,32 @@ export const CursosView = () => {
               Disponible en Plan Pro y Plan Multisucursal
             </span>
             <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-              Capacitá a tu equipo con videos paso a paso dentro de GEMI
+              ¿Querés desbloquear los videos y tener capacitaciones gratis para tu equipo?
             </h1>
             <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
-              Los cursos en video ayudan a que tus vendedores aprendan caja, ventas, cambios, stock y más sin depender de vos para cada consulta.
+              Accedé a tutoriales en video paso a paso dentro de <strong>GEMI Academy</strong> para capacitar a tus empleados y resolver dudas al instante. Cambiá a un plan superior para habilitarlos.
             </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left max-w-2xl mx-auto text-xs">
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <p className="font-black text-white">Videos por rubro</p>
+              <p className="text-slate-400 leading-relaxed">
+                Capacitaciones pensadas para el flujo real de tu negocio.
+              </p>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <p className="font-black text-white">Sin salir de GEMI</p>
+              <p className="text-slate-400 leading-relaxed">
+                Reproductor directo con pantalla completa, volumen y control de velocidad.
+              </p>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <p className="font-black text-white">Equipo autónomo</p>
+              <p className="text-slate-400 leading-relaxed">
+                Tu equipo aprende caja, ventas, stock y cambios rápido y sin trabas.
+              </p>
+            </div>
           </div>
 
           <div className="pt-2 flex flex-col items-center gap-2">
@@ -122,7 +154,7 @@ export const CursosView = () => {
               <ArrowUpRight className="w-4 h-4" />
             </button>
             <p className="text-[11px] text-slate-500">
-              <strong>Plan Pro:</strong> cursos asignados para tu equipo · <strong>Plan Multisucursal:</strong> acceso libre a todo el catálogo.
+              Disponible en <strong>Plan Pro</strong> y <strong>Plan Multisucursal</strong>.
             </p>
           </div>
         </div>
@@ -148,7 +180,7 @@ export const CursosView = () => {
                 </button>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Tu comercio está en el <strong>Plan Base</strong>. Podés cambiar al <strong>Plan Pro</strong> o <strong>Plan Multisucursal</strong> para habilitar los cursos en video.
+                Tu comercio está en el <strong>Plan Base</strong>. Podés cambiar a un plan superior (<strong>Pro</strong> o <strong>Multisucursal</strong>) para desbloquear los cursos y capacitaciones en video.
               </p>
               <div className="flex justify-end pt-2">
                 <button
@@ -172,7 +204,6 @@ export const CursosView = () => {
 
   return (
     <div className="max-w-7xl mx-auto p-4 md:p-6 space-y-6 pb-20">
-      {/* Cabecera */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div>
           <div className="flex items-center gap-2">
@@ -183,17 +214,16 @@ export const CursosView = () => {
           </div>
           <p className="text-xs text-slate-400 mt-1">
             {libreEleccion
-              ? 'Acceso libre a toda la biblioteca de capacitación de GEMI.'
-              : 'Cursos asignados para capacitar a tu equipo en el uso diario del sistema.'}
+              ? 'Acceso libre a toda la biblioteca de capacitación de tu rubro.'
+              : 'Capacitaciones habilitadas para tu equipo en GEMI.'}
           </p>
         </div>
 
-        <span className="self-start sm:self-auto text-[11px] font-black uppercase px-3 py-1 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">
-          {libreEleccion ? 'Plan Multisucursal · Catálogo Completo' : 'Plan Pro · Cursos del Equipo'}
+        <span className="self-start sm:self-auto text-[11px] font-black uppercase px-3 py-1 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 capitalize">
+          {rubroEmpresa} · {libreEleccion ? 'Plan Multisucursal' : 'Plan Pro'}
         </span>
       </div>
 
-      {/* Filtro por módulo */}
       {modulos.length > 1 && (
         <div className="flex flex-wrap gap-2">
           {modulos.map((mod) => (
@@ -217,11 +247,10 @@ export const CursosView = () => {
         <div className="py-16 text-center text-xs text-slate-400">Cargando videos de capacitación...</div>
       ) : cursosFiltrados.length === 0 ? (
         <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center text-xs text-slate-400">
-          Todavía no hay videos publicados en esta sección.
+          Todavía no hay videos publicados para tu rubro.
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Reproductor MP4 principal */}
           <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden space-y-4">
             {cursoActivo && (
               <>
@@ -250,7 +279,6 @@ export const CursosView = () => {
                       )}
                     </div>
 
-                    {/* Control de velocidad de reproducción */}
                     <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-xl text-xs">
                       <Gauge className="w-3.5 h-3.5 text-sky-400" />
                       <span className="text-slate-400 font-semibold mr-1">Velocidad:</span>
@@ -280,7 +308,6 @@ export const CursosView = () => {
             )}
           </div>
 
-          {/* Lista de videos del curso */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5 px-1">
               <Layers className="w-4 h-4 text-sky-400" />

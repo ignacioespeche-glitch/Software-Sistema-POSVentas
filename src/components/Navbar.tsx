@@ -19,7 +19,8 @@ import {
   X,
   CheckSquare,
   Calendar,
-  Sparkles
+  Sparkles,
+  Film
 } from 'lucide-react';
 
 export const Navbar = () => {
@@ -40,7 +41,6 @@ export const Navbar = () => {
           if (data) setSucursales(data as Sucursal[]);
         });
 
-      // Cargar accesos rápidos configurados por el dueño
       const iniciales = (empresa as any)?.accesos_rapidos;
       if (Array.isArray(iniciales)) {
         setAccesosRapidosIds(iniciales.slice(0, 3));
@@ -83,7 +83,6 @@ export const Navbar = () => {
   const nombreMarca = empresa?.nombre?.toUpperCase() || 'GEMI POS';
   const nombreLocalActual = sucursalActiva?.nombre || 'Local';
 
-  // Catálogo de secciones disponibles para los 3 accesos rápidos (filtrando módulos activos)
   const seccionesDisponibles = [
     { id: 'ventas', to: '/', label: 'Tus Ventas', icon: ShoppingCart, visible: true },
     { id: 'caja', to: '/caja', label: 'Tu Caja', icon: DollarSign, visible: true },
@@ -92,7 +91,8 @@ export const Navbar = () => {
     { id: 'catalogo', to: '/catalogo', label: 'Tus Prendas', icon: Boxes, visible: true },
     { id: 'traspasos', to: '/traspasos', label: 'Mover Stock', icon: ArrowLeftRight, visible: Boolean(empresa?.modulo_traspasos) },
     { id: 'tareas', to: '/tareas', label: 'Tareas', icon: CheckSquare, visible: Boolean((empresa as any)?.modulo_tareas) },
-    { id: 'calendario', to: '/calendario', label: `Agenda`, icon: Calendar, visible: (empresa as any)?.modulo_calendario !== false }
+    { id: 'calendario', to: '/calendario', label: 'Agenda', icon: Calendar, visible: (empresa as any)?.modulo_calendario !== false },
+    { id: 'cursos', to: '/cursos', label: 'Cursos / Videos', icon: Film, visible: true }
   ].filter((s) => s.visible);
 
   const accesosRapidosActivos = accesosRapidosIds
@@ -252,7 +252,7 @@ export const Navbar = () => {
         </div>
       </header>
 
-      {/* Menú lateral desplegable (Mantiene siempre todas las secciones) */}
+      {/* Menú lateral desplegable */}
       {menuAbierto && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -262,7 +262,6 @@ export const Navbar = () => {
 
           <aside className="relative w-72 max-w-[85vw] bg-slate-950 border-r border-slate-800 h-full p-5 flex flex-col justify-between shadow-2xl overflow-y-auto">
             <div className="space-y-5">
-              {/* Cabecera del menú */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-800">
                 <Link
                   to="/"
@@ -285,7 +284,6 @@ export const Navbar = () => {
                 </button>
               </div>
 
-              {/* Selector de Sucursal dentro del menú */}
               <div>
                 <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-2 block">
                   Sucursal de Trabajo
@@ -318,7 +316,6 @@ export const Navbar = () => {
                 )}
               </div>
 
-              {/* Lista de Secciones */}
               <nav className="space-y-1">
                 <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-2 block">
                   Operación Diaria
@@ -438,6 +435,19 @@ export const Navbar = () => {
                   </NavLink>
                 )}
 
+                <NavLink
+                  to="/cursos"
+                  onClick={cerrarMenu}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                      isActive ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20' : 'text-slate-300 hover:bg-slate-900'
+                    }`
+                  }
+                >
+                  <Film className="w-4 h-4 text-sky-400 shrink-0" />
+                  Cursos / Videos
+                </NavLink>
+
                 {esAdmin && (
                   <div className="pt-3 mt-3 border-t border-slate-800/80 space-y-1">
                     <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-2 block">
@@ -480,7 +490,6 @@ export const Navbar = () => {
               </nav>
             </div>
 
-            {/* Pie del menú con usuario y cerrar sesión */}
             <div className="pt-4 border-t border-slate-800 space-y-3 mt-6">
               <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
                 <div>
