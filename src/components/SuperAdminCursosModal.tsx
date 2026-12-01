@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Film, Upload, Trash2, X, Check } from 'lucide-react';
 
@@ -33,32 +33,46 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
   const [archivoMp4, setArchivoMp4] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
 
-  // Filtro de categoría en la biblioteca
-  const [filtroRubroBiblioteca, setFiltroRubroBiblioteca] = useState<string>('todos');
+  // Filtro de categoría en la biblioteca (sincronizado al instante)
+  const [filtroRubroBiblioteca, setFiltroRubroBiblioteca] = useState<string>('indumentaria');
 
   // Solo locales capacitados (Plan Pro o Multisucursal o modulo_cursos activo)
-  const empresasCapacitadas = empresas.filter(
-    (e) =>
-      Boolean(e.modulo_cursos) ||
-      e.plan_tier === 'pro' ||
-      e.plan_tier === 'multisucursal'
-  );
+  const empresasCapacitadas = useMemo(() => {
+    return empresas.filter(
+      (e) =>
+        Boolean(e.modulo_cursos) ||
+        e.plan_tier === 'pro' ||
+        e.plan_tier === 'multisucursal'
+    );
+  }, [empresas]);
 
-  const [empresaAsignarId, setEmpresaAsignarId] = useState<string>(
-    empresasCapacitadas[0]?.empresa_id || ''
-  );
+  // Locales capacitados que coinciden con el rubro seleccionado en la biblioteca
+  const empresasCapacitadasDelRubro = useMemo(() => {
+    if (filtroRubroBiblioteca === 'todos' || filtroRubroBiblioteca === 'general') {
+      return empresasCapacitadas;
+    }
+    return empresasCapacitadas.filter(
+      (e) => (e.rubro_categoria || 'indumentaria').toLowerCase() === filtroRubroBiblioteca.toLowerCase()
+    );
+  }, [empresasCapacitadas, filtroRubroBiblioteca]);
+
+  const [empresaAsignarId, setEmpresaAsignarId] = useState<string>('');
   const [cursosAsignadosIds, setCursosAsignadosIds] = useState<string[]>([]);
 
+  // Mantener empresaAsignarId sincronizada al instante cuando cambia el rubro o la lista
   useEffect(() => {
-    if (empresasCapacitadas.length > 0) {
-      const existeActual = empresasCapacitadas.some((e) => e.empresa_id === empresaAsignarId);
-      if (!existeActual) {
-        setEmpresaAsignarId(empresasCapacitadas[0].empresa_id);
+    if (empresasCapacitadasDelRubro.length > 0) {
+      const sigueEnLista = empresasCapacitadasDelRubro.some(
+        (e) => e.empresa_id === empresaAsignarId
+      );
+      if (!sigueEnLista) {
+        setEmpresaAsignarId(empresasCapacitadasDelRubro[0].empresa_id);
       }
     } else {
       setEmpresaAsignarId('');
+      setCursosAsignadosIds([]);
     }
-  }, [empresas, empresaAsignarId]);
+  }, [empresasCapacitadasDelRubro, empresaAsignarId]);
 
   const cargarCursos = async () => {
     const { data } = await supabase
@@ -91,6 +105,18 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
   }, [isOpen, empresaAsignarId]);
 
   if (!isOpen) return null;
+
+  const handleCambiarRubroFormulario = (nuevoRubro: string) => {
+    setRubroCategoria(nuevoRubro);
+    setFiltroRubroBiblioteca(nuevoRubro);
+  };
+
+  const handleCambiarFiltroBiblioteca = (nuevoFiltro: string) => {
+    setFiltroRubroBiblioteca(nuevoFiltro);
+    if (nuevoFiltro === 'indumentaria' || nuevoFiltro === 'gastronomia' || nuevoFiltro === 'general') {
+      setRubroCategoria(nuevoFiltro);
+    }
+  };
 
   const handleSubirCurso = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,7 +246,7 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
                 <label className="block text-slate-400 font-bold mb-1">Categoría de Local</label>
                 <select
                   value={rubroCategoria}
-                  onChange={(e) => setRubroCategoria(e.target.value)}
+                  onChange={(e) => handleCambiarRubroFormulario(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
                 >
                   {CATEGORIAS_RUBRO.map((cat) => (
@@ -296,13 +322,13 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
             </button>
           </form>
 
-          {/* Biblioteca por categoría y asignación solo a locales capacitados */}
+          {/* Biblioteca por categoría y asignación solo a locales capacitados del rubro */}
           <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h4 className="font-black text-sm text-white">2. Biblioteca por Rubro & Asignación</h4>
               <select
                 value={filtroRubroBiblioteca}
-                onChange={(e) => setFiltroRubroBiblioteca(e.target.value)}
+                onChange={(e) => handleCambiarFiltroBiblioteca(e.target.value)}
                 className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-[11px] font-bold text-sky-400"
               >
                 <option value="todos">Todos los rubros</option>
@@ -316,9 +342,9 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
               <label className="block text-slate-400 font-bold mb-1">
                 Locales capacitados (Pro / Multisucursal):
               </label>
-              {empresasCapacitadas.length === 0 ? (
+              {empresasCapacitadasDelRubro.length === 0 ? (
                 <p className="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
-                  No hay locales habilitados para cursos en este momento (los locales en Plan Base no figuran acá).
+                  No hay locales en Plan Pro / Multisucursal dentro de este rubro todavía (los locales en Plan Base no figuran acá).
                 </p>
               ) : (
                 <select
@@ -326,7 +352,7 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
                   onChange={(e) => setEmpresaAsignarId(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
                 >
-                  {empresasCapacitadas.map((emp) => (
+                  {empresasCapacitadasDelRubro.map((emp) => (
                     <option key={emp.empresa_id} value={emp.empresa_id}>
                       {emp.nombre} ({(emp.rubro_categoria || 'indumentaria').toUpperCase()})
                     </option>
@@ -355,7 +381,7 @@ export const SuperAdminCursosModal = ({ isOpen, onClose, empresas }: Props) => {
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {empresasCapacitadas.length > 0 && (
+                        {empresasCapacitadasDelRubro.length > 0 && (
                           <button
                             type="button"
                             onClick={() => handleToggleAsignacion(c.id)}
