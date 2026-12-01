@@ -22,6 +22,7 @@ import { LandingView } from './views/LandingView';
 import { LegalesView } from './views/LegalesView';
 import { TravisStudioView } from './views/TravisStudioView';
 import { ConectarTiendanubeView } from './views/ConectarTiendanubeView';
+import { CursosView } from './views/CursosView';
 
 const RutaProtegida = ({ children, soloAdmin = false }: { children: React.ReactNode; soloAdmin?: boolean }) => {
   const { perfil, loading } = useAuth();
@@ -188,6 +189,14 @@ const ContenedorPrincipal = () => {
             element={
               <RutaProtegida>
                 <CalendarioView />
+              </RutaProtegida>
+            }
+          />
+          <Route
+            path="/cursos"
+            element={
+              <RutaProtegida>
+                <CursosView />
               </RutaProtegida>
             }
           />

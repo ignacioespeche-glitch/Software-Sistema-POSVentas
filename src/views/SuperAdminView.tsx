@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { ConfiguracionArcaCard } from '../components/ConfiguracionArcaCard';
 import { ImportadorCatalogoModal } from '../components/ImportadorCatalogoModal';
+import { SuperAdminCursosModal } from '../components/SuperAdminCursosModal';
 import type { Sucursal, Categoria, IntegracionEcommerce, PlanTier } from '../types/database';
 import {
   ShieldCheck,
@@ -34,7 +35,8 @@ import {
   RefreshCw,
   Copy,
   Check,
-  Link2
+  Link2,
+  Film
 } from 'lucide-react';
 
 const MODULOS_DISPONIBLES = [
@@ -158,6 +160,9 @@ export const SuperAdminView = () => {
   const [tabActiva, setTabActiva] = useState<'clientes' | 'anuncios' | 'mejoras'>('clientes');
   const [filtro, setFiltro] = useState<'todos' | 'clientes_saas' | 'internas' | 'semaforo_alerta' | 'inactivos_10d'>('todos');
   const [busqueda, setBusqueda] = useState('');
+
+  // Modal Cursos & Videos MP4
+  const [modalCursosAbierto, setModalCursosAbierto] = useState(false);
 
   // Modal de edición rápida de cliente
   const [editando, setEditando] = useState<EmpresaMetricas | null>(null);
@@ -722,35 +727,46 @@ export const SuperAdminView = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Gestión de planes (Base, Pro, Multisucursal), importación masiva, e-commerce, ARCA y seguimiento 1 a 1.
+            Gestión de planes (Base, Pro, Multisucursal), cursos MP4, importación masiva, e-commerce y ARCA.
           </p>
         </div>
 
-        <div className="flex gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setTabActiva('clientes')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              tabActiva === 'clientes' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
+            type="button"
+            onClick={() => setModalCursosAbierto(true)}
+            className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            Cartera & ARCA
+            <Film className="w-4 h-4 text-sky-400" />
+            Cursos / Videos
           </button>
-          <button
-            onClick={() => setTabActiva('mejoras')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              tabActiva === 'mejoras' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Viernes de Mejoras ({mejoras.filter((m) => m.estado !== 'completado').length})
-          </button>
-          <button
-            onClick={() => setTabActiva('anuncios')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              tabActiva === 'anuncios' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Anuncio Global {interesadosAnuncio.length > 0 ? `(${interesadosAnuncio.length})` : ''}
-          </button>
+
+          <div className="flex gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+            <button
+              onClick={() => setTabActiva('clientes')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tabActiva === 'clientes' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Cartera & ARCA
+            </button>
+            <button
+              onClick={() => setTabActiva('mejoras')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tabActiva === 'mejoras' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Viernes de Mejoras ({mejoras.filter((m) => m.estado !== 'completado').length})
+            </button>
+            <button
+              onClick={() => setTabActiva('anuncios')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tabActiva === 'anuncios' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Anuncio Global {interesadosAnuncio.length > 0 ? `(${interesadosAnuncio.length})` : ''}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -861,7 +877,6 @@ export const SuperAdminView = () => {
                   key={emp.empresa_id}
                   className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                 >
-                  {/* Info Marca & Dueño */}
                   <div className="space-y-1 min-w-[230px]">
                     <div className="flex items-center gap-2 flex-wrap">
                       {emp.es_marca_interna ? (
@@ -888,7 +903,6 @@ export const SuperAdminView = () => {
                     )}
                   </div>
 
-                  {/* Termómetro Customer Success */}
                   <div className="grid grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800/80 px-4 py-2.5 rounded-xl text-center">
                     <div>
                       <span className="block text-[10px] uppercase text-slate-500 font-bold">
@@ -924,7 +938,6 @@ export const SuperAdminView = () => {
                     </div>
                   </div>
 
-                  {/* Semáforo de Pago & Acciones */}
                   <div className="flex flex-wrap items-center gap-2 justify-end">
                     <div className="text-right mr-1">
                       <span
@@ -1205,7 +1218,14 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* MODAL E-COMMERCE: TIENDANUBE & API WEB PROPIA (EXCLUSIVO SUPER ADMIN) */}
+      {/* MODAL CURSOS & VIDEOS MP4 */}
+      <SuperAdminCursosModal
+        isOpen={modalCursosAbierto}
+        onClose={() => setModalCursosAbierto(false)}
+        empresas={empresas.map((e) => ({ empresa_id: e.empresa_id, nombre: e.nombre }))}
+      />
+
+      {/* MODAL E-COMMERCE: TIENDANUBE & API WEB PROPIA */}
       {empresaEcommerceSeleccionada && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full p-6 space-y-5 my-auto shadow-2xl">
@@ -1255,7 +1275,6 @@ export const SuperAdminView = () => {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Bloque 1: Tiendanube */}
                   <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-sm font-black text-white">1. Tiendanube OAuth & Sync</h4>
@@ -1336,7 +1355,6 @@ export const SuperAdminView = () => {
                     )}
                   </div>
 
-                  {/* Bloque 2: API Web Propia */}
                   <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-4">
                     <h4 className="text-sm font-black text-white">2. API Web Propia (Plan Multisucursal)</h4>
                     <p className="text-xs text-slate-400 leading-relaxed">
@@ -1479,7 +1497,7 @@ export const SuperAdminView = () => {
         />
       )}
 
-      {/* MODAL CONFIGURACIÓN ARCA (EXCLUSIVO SUPER ADMIN POR EMPRESA) */}
+      {/* MODAL CONFIGURACIÓN ARCA */}
       {empresaArcaSeleccionada && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-slate-950 border border-slate-800 rounded-3xl max-w-5xl w-full p-5 sm:p-6 space-y-4 my-auto shadow-2xl">
@@ -1537,7 +1555,6 @@ export const SuperAdminView = () => {
               </label>
             </div>
 
-            {/* Selector de Plan: Base / Pro / Multisucursal */}
             <div className="space-y-2">
               <span className="block text-xs font-bold text-slate-400">
                 Nivel de Plan (aplica módulos automáticamente, podés ajustar abajo)
