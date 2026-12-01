@@ -1,14 +1,21 @@
+export type PlanTier = 'base' | 'pro' | 'multisucursal';
+
 export interface Empresa {
   id: string;
   nombre: string;
   slug?: string;
   rubro: string;
-  plan_nombre?: 'base' | 'turbo' | 'elite' | string;
+  plan_nombre?: string;
+  plan_tier?: PlanTier | string;
+  limite_usuarios?: number;
   modulo_traspasos: boolean;
   modulo_senas: boolean;
   modulo_cambios: boolean;
   modulo_tiendanube?: boolean;
   modulo_api_web?: boolean;
+  modulo_ia?: boolean;
+  modulo_cursos?: boolean;
+  cursos_libre_eleccion?: boolean;
   activa: boolean;
   created_at?: string;
 }

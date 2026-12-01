@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { ConfiguracionArcaCard } from '../components/ConfiguracionArcaCard';
 import { ImportadorCatalogoModal } from '../components/ImportadorCatalogoModal';
-import type { Sucursal, Categoria, IntegracionEcommerce } from '../types/database';
+import type { Sucursal, Categoria, IntegracionEcommerce, PlanTier } from '../types/database';
 import {
   ShieldCheck,
   Search,
@@ -37,14 +37,64 @@ import {
   Link2
 } from 'lucide-react';
 
-// Lista centralizada de módulos: agregando uno acá aparece automáticamente en todos los clientes
 const MODULOS_DISPONIBLES = [
   { key: 'modulo_senas', label: 'Señas' },
   { key: 'modulo_cambios', label: 'Cambios' },
   { key: 'modulo_traspasos', label: 'Traspasos' },
   { key: 'modulo_tareas', label: 'Tareas' },
-  { key: 'modulo_calendario', label: 'Calendario' }
+  { key: 'modulo_calendario', label: 'Calendario' },
+  { key: 'modulo_ia', label: 'GEMI AI' },
+  { key: 'modulo_cursos', label: 'Cursos / Videos' }
 ] as const;
+
+const PRESETS_PLAN: Record<
+  PlanTier,
+  {
+    label: string;
+    nombrePlan: string;
+    limite_usuarios: number;
+    modulo_ia: boolean;
+    modulo_traspasos: boolean;
+    modulo_tiendanube: boolean;
+    modulo_api_web: boolean;
+    modulo_cursos: boolean;
+    cursos_libre_eleccion: boolean;
+  }
+> = {
+  base: {
+    label: 'Base',
+    nombrePlan: 'Plan Base',
+    limite_usuarios: 2,
+    modulo_ia: false,
+    modulo_traspasos: false,
+    modulo_tiendanube: false,
+    modulo_api_web: false,
+    modulo_cursos: false,
+    cursos_libre_eleccion: false
+  },
+  pro: {
+    label: 'Pro',
+    nombrePlan: 'Plan Pro',
+    limite_usuarios: 999,
+    modulo_ia: true,
+    modulo_traspasos: false,
+    modulo_tiendanube: true,
+    modulo_api_web: false,
+    modulo_cursos: true,
+    cursos_libre_eleccion: false
+  },
+  multisucursal: {
+    label: 'Multisucursal',
+    nombrePlan: 'Plan Multisucursal',
+    limite_usuarios: 999,
+    modulo_ia: true,
+    modulo_traspasos: true,
+    modulo_tiendanube: true,
+    modulo_api_web: true,
+    modulo_cursos: true,
+    cursos_libre_eleccion: true
+  }
+};
 
 interface EmpresaMetricas {
   empresa_id: string;
@@ -54,6 +104,8 @@ interface EmpresaMetricas {
   activa: boolean;
   estado_suscripcion: string;
   nombre_plan: string;
+  plan_tier?: PlanTier | string;
+  limite_usuarios?: number;
   precio_mensual: number;
   usuarios_extra: number;
   precio_usuario_extra: number;
@@ -67,6 +119,11 @@ interface EmpresaMetricas {
   modulo_traspasos: boolean;
   modulo_tareas: boolean;
   modulo_calendario: boolean;
+  modulo_ia?: boolean;
+  modulo_tiendanube?: boolean;
+  modulo_api_web?: boolean;
+  modulo_cursos?: boolean;
+  cursos_libre_eleccion?: boolean;
   email_dueno: string | null;
   nombre_dueno: string | null;
   ultima_conexion: string | null;
@@ -160,7 +217,29 @@ export const SuperAdminView = () => {
       return;
     }
 
-    setEmpresas((data as EmpresaMetricas[]) || []);
+    const listaMetricas = (data as EmpresaMetricas[]) || [];
+
+    const { data: empsBase } = await supabase
+      .from('empresas')
+      .select('id, plan_tier, limite_usuarios, modulo_ia, modulo_tiendanube, modulo_api_web, modulo_cursos, cursos_libre_eleccion');
+
+    const mapaEmpresas = new Map((empsBase || []).map((row: any) => [row.id, row]));
+
+    const combinadas = listaMetricas.map((m) => {
+      const extra = mapaEmpresas.get(m.empresa_id);
+      return {
+        ...m,
+        plan_tier: extra?.plan_tier || 'base',
+        limite_usuarios: extra?.limite_usuarios ?? 2,
+        modulo_ia: Boolean(extra?.modulo_ia),
+        modulo_tiendanube: Boolean(extra?.modulo_tiendanube),
+        modulo_api_web: Boolean(extra?.modulo_api_web),
+        modulo_cursos: Boolean(extra?.modulo_cursos),
+        cursos_libre_eleccion: Boolean(extra?.cursos_libre_eleccion)
+      };
+    });
+
+    setEmpresas(combinadas);
 
     const { data: adData } = await supabase
       .from('saas_anuncios')
@@ -190,6 +269,23 @@ export const SuperAdminView = () => {
     cargarTodo();
   }, []);
 
+  const seleccionarPlanEnEdicion = (tier: PlanTier) => {
+    if (!editando) return;
+    const preset = PRESETS_PLAN[tier];
+    setEditando({
+      ...editando,
+      plan_tier: tier,
+      nombre_plan: preset.nombrePlan,
+      limite_usuarios: preset.limite_usuarios,
+      modulo_ia: preset.modulo_ia,
+      modulo_traspasos: preset.modulo_traspasos,
+      modulo_tiendanube: preset.modulo_tiendanube,
+      modulo_api_web: preset.modulo_api_web,
+      modulo_cursos: preset.modulo_cursos,
+      cursos_libre_eleccion: preset.cursos_libre_eleccion
+    });
+  };
+
   const abrirConfiguracionArcaCliente = async (emp: EmpresaMetricas) => {
     setEmpresaArcaSeleccionada(emp);
     setCargandoSucsArca(true);
@@ -202,7 +298,6 @@ export const SuperAdminView = () => {
     setCargandoSucsArca(false);
   };
 
-  // Gestor de Categorías por Empresa
   const abrirGestorCategorias = async (emp: EmpresaMetricas) => {
     setEmpresaCategoriasSeleccionada(emp);
     setNuevaCategoriaNombre('');
@@ -258,7 +353,6 @@ export const SuperAdminView = () => {
     abrirGestorCategorias(empresaCategoriasSeleccionada);
   };
 
-  // Abrir Importador Excel / CSV desde Super Admin
   const abrirImportadorCliente = async (emp: EmpresaMetricas) => {
     setCargandoDatosImportar(true);
     setEmpresaImportarSeleccionada(emp);
@@ -275,7 +369,6 @@ export const SuperAdminView = () => {
     setCargandoDatosImportar(false);
   };
 
-  // Abrir Configuración E-Commerce (Tiendanube + API Web Propia) por Empresa
   const abrirEcommerceCliente = async (emp: EmpresaMetricas) => {
     setEmpresaEcommerceSeleccionada(emp);
     setCargandoEcommerce(true);
@@ -403,6 +496,49 @@ export const SuperAdminView = () => {
     };
   };
 
+  const persistirEmpresa = async (emp: EmpresaMetricas, overrides?: Partial<EmpresaMetricas>) => {
+    const target = { ...emp, ...(overrides || {}) };
+    const tierNormalizado: PlanTier =
+      target.plan_tier === 'pro' || target.plan_tier === 'multisucursal' ? target.plan_tier : 'base';
+
+    const { error: rpcError } = await supabase.rpc('actualizar_empresa_superadmin', {
+      p_empresa_id: target.empresa_id,
+      p_es_marca_interna: target.es_marca_interna,
+      p_nombre_plan: target.nombre_plan,
+      p_precio_mensual: Number(target.precio_mensual),
+      p_usuarios_extra: Number(target.usuarios_extra),
+      p_precio_usuario_extra: Number(target.precio_usuario_extra),
+      p_fecha_vencimiento: target.fecha_vencimiento || null,
+      p_estado_suscripcion: target.estado_suscripcion,
+      p_link_mercadopago: target.link_mercadopago,
+      p_telefono_contacto: target.telefono_contacto,
+      p_direccion_local: target.direccion_local,
+      p_notas_customer_success: target.notas_customer_success,
+      p_modulo_senas: target.modulo_senas,
+      p_modulo_cambios: target.modulo_cambios,
+      p_modulo_traspasos: target.modulo_traspasos,
+      p_modulo_tareas: target.modulo_tareas,
+      p_modulo_calendario: target.modulo_calendario
+    });
+
+    if (rpcError) return rpcError;
+
+    const { error: tierError } = await supabase
+      .from('empresas')
+      .update({
+        plan_tier: tierNormalizado,
+        limite_usuarios: Number(target.limite_usuarios ?? (tierNormalizado === 'base' ? 2 : 999)),
+        modulo_ia: Boolean(target.modulo_ia),
+        modulo_tiendanube: Boolean(target.modulo_tiendanube),
+        modulo_api_web: Boolean(target.modulo_api_web),
+        modulo_cursos: Boolean(target.modulo_cursos),
+        cursos_libre_eleccion: Boolean(target.cursos_libre_eleccion)
+      })
+      .eq('id', target.empresa_id);
+
+    return tierError || null;
+  };
+
   const handleRenovar30Dias = async (emp: EmpresaMetricas) => {
     const baseFecha =
       emp.fecha_vencimiento && calcularDiasRestantes(emp.fecha_vencimiento) > 0
@@ -412,24 +548,9 @@ export const SuperAdminView = () => {
     baseFecha.setDate(baseFecha.getDate() + 30);
     const nuevaFecha = baseFecha.toISOString().split('T')[0];
 
-    const { error } = await supabase.rpc('actualizar_empresa_superadmin', {
-      p_empresa_id: emp.empresa_id,
-      p_es_marca_interna: emp.es_marca_interna,
-      p_nombre_plan: emp.nombre_plan,
-      p_precio_mensual: Number(emp.precio_mensual),
-      p_usuarios_extra: Number(emp.usuarios_extra),
-      p_precio_usuario_extra: Number(emp.precio_usuario_extra),
-      p_fecha_vencimiento: nuevaFecha,
-      p_estado_suscripcion: 'activo',
-      p_link_mercadopago: emp.link_mercadopago,
-      p_telefono_contacto: emp.telefono_contacto,
-      p_direccion_local: emp.direccion_local,
-      p_notas_customer_success: emp.notas_customer_success,
-      p_modulo_senas: emp.modulo_senas,
-      p_modulo_cambios: emp.modulo_cambios,
-      p_modulo_traspasos: emp.modulo_traspasos,
-      p_modulo_tareas: emp.modulo_tareas,
-      p_modulo_calendario: emp.modulo_calendario
+    const error = await persistirEmpresa(emp, {
+      fecha_vencimiento: nuevaFecha,
+      estado_suscripcion: 'activo'
     });
 
     if (error) {
@@ -442,26 +563,7 @@ export const SuperAdminView = () => {
 
   const handleTogglePausa = async (emp: EmpresaMetricas) => {
     const nuevoEstado = emp.estado_suscripcion === 'pausado' ? 'activo' : 'pausado';
-
-    const { error } = await supabase.rpc('actualizar_empresa_superadmin', {
-      p_empresa_id: emp.empresa_id,
-      p_es_marca_interna: emp.es_marca_interna,
-      p_nombre_plan: emp.nombre_plan,
-      p_precio_mensual: Number(emp.precio_mensual),
-      p_usuarios_extra: Number(emp.usuarios_extra),
-      p_precio_usuario_extra: Number(emp.precio_usuario_extra),
-      p_fecha_vencimiento: emp.fecha_vencimiento,
-      p_estado_suscripcion: nuevoEstado,
-      p_link_mercadopago: emp.link_mercadopago,
-      p_telefono_contacto: emp.telefono_contacto,
-      p_direccion_local: emp.direccion_local,
-      p_notas_customer_success: emp.notas_customer_success,
-      p_modulo_senas: emp.modulo_senas,
-      p_modulo_cambios: emp.modulo_cambios,
-      p_modulo_traspasos: emp.modulo_traspasos,
-      p_modulo_tareas: emp.modulo_tareas,
-      p_modulo_calendario: emp.modulo_calendario
-    });
+    const error = await persistirEmpresa(emp, { estado_suscripcion: nuevoEstado });
 
     if (error) {
       alert('Error al cambiar estado: ' + error.message);
@@ -476,25 +578,7 @@ export const SuperAdminView = () => {
     if (!editando) return;
     setGuardandoEdicion(true);
 
-    const { error } = await supabase.rpc('actualizar_empresa_superadmin', {
-      p_empresa_id: editando.empresa_id,
-      p_es_marca_interna: editando.es_marca_interna,
-      p_nombre_plan: editando.nombre_plan,
-      p_precio_mensual: Number(editando.precio_mensual),
-      p_usuarios_extra: Number(editando.usuarios_extra),
-      p_precio_usuario_extra: Number(editando.precio_usuario_extra),
-      p_fecha_vencimiento: editando.fecha_vencimiento || null,
-      p_estado_suscripcion: editando.estado_suscripcion,
-      p_link_mercadopago: editando.link_mercadopago,
-      p_telefono_contacto: editando.telefono_contacto,
-      p_direccion_local: editando.direccion_local,
-      p_notas_customer_success: editando.notas_customer_success,
-      p_modulo_senas: editando.modulo_senas,
-      p_modulo_cambios: editando.modulo_cambios,
-      p_modulo_traspasos: editando.modulo_traspasos,
-      p_modulo_tareas: editando.modulo_tareas,
-      p_modulo_calendario: editando.modulo_calendario
-    });
+    const error = await persistirEmpresa(editando);
 
     setGuardandoEdicion(false);
 
@@ -621,6 +705,11 @@ export const SuperAdminView = () => {
     ? `${window.location.origin}/conectar-tiendanube?empresa_id=${empresaEcommerceSeleccionada.empresa_id}`
     : '';
 
+  const tierActualEdicion: PlanTier =
+    editando?.plan_tier === 'pro' || editando?.plan_tier === 'multisucursal'
+      ? editando.plan_tier
+      : 'base';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6 max-w-7xl mx-auto space-y-6 pb-20">
       {/* Encabezado */}
@@ -633,7 +722,7 @@ export const SuperAdminView = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Gestión de clientes SaaS, importación masiva, e-commerce, configuración fiscal ARCA y seguimiento 1 a 1.
+            Gestión de planes (Base, Pro, Multisucursal), importación masiva, e-commerce, ARCA y seguimiento 1 a 1.
           </p>
         </div>
 
@@ -760,6 +849,12 @@ export const SuperAdminView = () => {
               const totalCuota =
                 Number(emp.precio_mensual || 0) +
                 Number(emp.usuarios_extra || 0) * Number(emp.precio_usuario_extra || 0);
+              const tierLabel =
+                emp.plan_tier === 'multisucursal'
+                  ? 'Multisucursal'
+                  : emp.plan_tier === 'pro'
+                  ? 'Pro'
+                  : 'Base';
 
               return (
                 <div
@@ -768,7 +863,7 @@ export const SuperAdminView = () => {
                 >
                   {/* Info Marca & Dueño */}
                   <div className="space-y-1 min-w-[230px]">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {emp.es_marca_interna ? (
                         <Building2 className="w-4 h-4 text-sky-400 shrink-0" />
                       ) : (
@@ -777,6 +872,9 @@ export const SuperAdminView = () => {
                       <h3 className="font-black text-base text-white">{emp.nombre}</h3>
                       <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">
                         {emp.cantidad_sucursales} suc.
+                      </span>
+                      <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                        Plan {tierLabel}
                       </span>
                     </div>
                     <p className="text-xs text-slate-400">
@@ -886,7 +984,6 @@ export const SuperAdminView = () => {
                       </button>
                     )}
 
-                    {/* Botón Importar Excel / CSV (Exclusivo Super Admin) */}
                     <button
                       type="button"
                       onClick={() => abrirImportadorCliente(emp)}
@@ -896,7 +993,6 @@ export const SuperAdminView = () => {
                       <FileSpreadsheet className="w-3.5 h-3.5" /> Importar Excel
                     </button>
 
-                    {/* Botón Gestor de Categorías (Exclusivo Super Admin) */}
                     <button
                       type="button"
                       onClick={() => abrirGestorCategorias(emp)}
@@ -906,7 +1002,6 @@ export const SuperAdminView = () => {
                       <Tags className="w-3.5 h-3.5" /> Categorías
                     </button>
 
-                    {/* Botón E-Commerce Tiendanube + API Web (Exclusivo Super Admin) */}
                     <button
                       type="button"
                       onClick={() => abrirEcommerceCliente(emp)}
@@ -1139,7 +1234,6 @@ export const SuperAdminView = () => {
               </div>
             ) : (
               <div className="space-y-5">
-                {/* Switches de permisos por plan */}
                 <div className="flex flex-wrap gap-3 text-xs">
                   <label className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3.5 py-2.5 rounded-xl cursor-pointer">
                     <input
@@ -1147,7 +1241,7 @@ export const SuperAdminView = () => {
                       checked={modulosEcommerce.modulo_tiendanube}
                       onChange={(e) => handleToggleModuloEcommerce('modulo_tiendanube', e.target.checked)}
                     />
-                    <span className="font-bold text-slate-200">Habilitar Tiendanube (Turbo IA / Élite)</span>
+                    <span className="font-bold text-slate-200">Habilitar Tiendanube (Plan Pro / Multisucursal)</span>
                   </label>
 
                   <label className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3.5 py-2.5 rounded-xl cursor-pointer">
@@ -1156,7 +1250,7 @@ export const SuperAdminView = () => {
                       checked={modulosEcommerce.modulo_api_web}
                       onChange={(e) => handleToggleModuloEcommerce('modulo_api_web', e.target.checked)}
                     />
-                    <span className="font-bold text-slate-200">Habilitar API Web Propia (Élite)</span>
+                    <span className="font-bold text-slate-200">Habilitar API Web Propia (Plan Multisucursal)</span>
                   </label>
                 </div>
 
@@ -1200,9 +1294,6 @@ export const SuperAdminView = () => {
                           {copiadoLinkTn ? 'Copiado' : 'Copiar'}
                         </button>
                       </div>
-                      <p className="text-[11px] text-slate-500">
-                        El dueño entra a ese link, toca Autorizar con su cuenta y queda vinculado sin pasarte claves.
-                      </p>
                     </div>
 
                     {integracionEcommerce?.tiendanube_conectado && (
@@ -1245,9 +1336,9 @@ export const SuperAdminView = () => {
                     )}
                   </div>
 
-                  {/* Bloque 2: API Key Web Propia */}
+                  {/* Bloque 2: API Web Propia */}
                   <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-4">
-                    <h4 className="text-sm font-black text-white">2. API Web Propia (Plan Élite)</h4>
+                    <h4 className="text-sm font-black text-white">2. API Web Propia (Plan Multisucursal)</h4>
                     <p className="text-xs text-slate-400 leading-relaxed">
                       Clave privada para conectar páginas web propias fuera de Tiendanube (header <code className="text-sky-400">x-api-key</code>).
                     </p>
@@ -1446,9 +1537,35 @@ export const SuperAdminView = () => {
               </label>
             </div>
 
+            {/* Selector de Plan: Base / Pro / Multisucursal */}
+            <div className="space-y-2">
+              <span className="block text-xs font-bold text-slate-400">
+                Nivel de Plan (aplica módulos automáticamente, podés ajustar abajo)
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(['base', 'pro', 'multisucursal'] as PlanTier[]).map((tier) => {
+                  const activo = tierActualEdicion === tier;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => seleccionarPlanEnEdicion(tier)}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-all ${
+                        activo
+                          ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
+                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      {PRESETS_PLAN[tier].label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-400 mb-1">Nombre del Plan</label>
+                <label className="block font-bold text-slate-400 mb-1">Etiqueta Comercial del Plan</label>
                 <input
                   type="text"
                   value={editando.nombre_plan}
@@ -1559,9 +1676,9 @@ export const SuperAdminView = () => {
               </div>
             </div>
 
-            <div className="border-t border-slate-800 pt-3">
-              <span className="block text-xs font-bold text-slate-400 mb-2">Módulos Activos en este Local</span>
-              <div className="flex flex-wrap gap-3 text-xs">
+            <div className="border-t border-slate-800 pt-3 space-y-2">
+              <span className="block text-xs font-bold text-slate-400">Módulos & Capacidades Activas</span>
+              <div className="flex flex-wrap gap-2.5 text-xs">
                 {MODULOS_DISPONIBLES.map((mod) => (
                   <label
                     key={mod.key}
@@ -1575,6 +1692,33 @@ export const SuperAdminView = () => {
                     <span>{mod.label}</span>
                   </label>
                 ))}
+
+                <label className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editando.modulo_tiendanube)}
+                    onChange={(e) => setEditando({ ...editando, modulo_tiendanube: e.target.checked })}
+                  />
+                  <span>Tiendanube</span>
+                </label>
+
+                <label className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editando.modulo_api_web)}
+                    onChange={(e) => setEditando({ ...editando, modulo_api_web: e.target.checked })}
+                  />
+                  <span>API Web Propia</span>
+                </label>
+
+                <label className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editando.cursos_libre_eleccion)}
+                    onChange={(e) => setEditando({ ...editando, cursos_libre_eleccion: e.target.checked })}
+                  />
+                  <span>Cursos Libre Elección</span>
+                </label>
               </div>
             </div>
 
