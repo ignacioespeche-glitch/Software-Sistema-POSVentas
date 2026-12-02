@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { playGemiSound } from '../lib/sound';
 import { ConfiguracionArcaCard } from '../components/ConfiguracionArcaCard';
 import { ImportadorCatalogoModal } from '../components/ImportadorCatalogoModal';
 import { SuperAdminCursosModal } from '../components/SuperAdminCursosModal';
@@ -280,6 +281,49 @@ export const SuperAdminView = () => {
 
   useEffect(() => {
     cargarTodo();
+  }, []);
+
+  // Sonido en tiempo real cuando llega una nueva petición/mejora o interés en anuncio
+  useEffect(() => {
+    const canalPeticiones = supabase
+      .channel('gemi-superadmin-peticiones')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'saas_mejoras'
+        },
+        () => {
+          playGemiSound('superadmin_peticion');
+          cargarTodo();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'saas_anuncios'
+        },
+        (payload) => {
+          const nuevos = Array.isArray((payload.new as any)?.interesados)
+            ? (payload.new as any).interesados.length
+            : 0;
+          const anteriores = Array.isArray((payload.old as any)?.interesados)
+            ? (payload.old as any).interesados.length
+            : 0;
+          if (nuevos > anteriores) {
+            playGemiSound('superadmin_peticion');
+            cargarTodo();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(canalPeticiones);
+    };
   }, []);
 
   const seleccionarPlanEnEdicion = (tier: PlanTier) => {

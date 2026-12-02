@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { guardarVentaOffline } from '../lib/offlineSync';
 import { registrarAuditoria } from '../lib/auditoria';
+import { playGemiSound } from '../lib/sound';
 import { 
   Search, 
   ShoppingCart, 
@@ -471,6 +472,8 @@ export const PosView = () => {
         created_at: new Date().toISOString(),
       });
 
+      playGemiSound('venta');
+
       setToastExito({
         mostrar: true,
         monto: totalFinal,
@@ -581,6 +584,8 @@ export const PosView = () => {
           };
         }
       }
+
+      playGemiSound('venta');
 
       setToastExito({
         mostrar: true,
