@@ -16,7 +16,10 @@ import {
   Check,
   X,
   ChevronDown,
-  Receipt
+  Receipt,
+  UtensilsCrossed,
+  FileSpreadsheet,
+  Globe
 } from 'lucide-react';
 
 // =========================================================================
@@ -29,10 +32,10 @@ const MOSTRAR_PRECIOS: boolean = false; // Cambiar a true cuando publiquen valor
 const MARCAS_ALIADAS = [
   { nombre: 'ASPEN CLOTHING', rubro: 'Streetwear & Indumentaria', activa: true },
   { nombre: 'SOUTH COL', rubro: 'Indumentaria Urbana', activa: true },
-  { nombre: 'TU MARCA ACÁ', rubro: 'Próximo comercio aliado', activa: false },
-  { nombre: 'MARCA ALIADA', rubro: 'Indumentaria & Accesorios', activa: false },
+  { nombre: 'TU MARCA ACÁ', rubro: 'Indumentaria o Gastronomía', activa: false },
+  { nombre: 'MARCA ALIADA', rubro: 'Comercio & Sucursales', activa: false },
   { nombre: 'TIENDA AMIGA', rubro: 'Comercio Minorista', activa: false },
-  { nombre: 'SHOWROOM', rubro: 'Moda & Diseño', activa: false },
+  { nombre: 'LOCAL GASTRONÓMICO', rubro: 'Próximo rubro en GEMI', activa: false },
 ];
 
 const PLANES_REFERENCIA = [
@@ -40,12 +43,12 @@ const PLANES_REFERENCIA = [
     nombre: 'Plan Local Único',
     precio: '$0',
     periodo: '/mes',
-    descripcion: 'Todo lo necesario para ordenar un local a la calle o showroom.',
+    descripcion: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
     items: [
-      '1 Sucursal operativa + Modo Offline',
-      'Punto de Venta con matriz de talles y colores',
-      'Facturación ARCA y tickets por WhatsApp',
-      'Calendario de vencimientos y gestión de tareas',
+      '1 Sucursal operativa + Modo Offline automático',
+      'Punto de Venta ágil, caja por turno y carga desde Excel',
+      'Facturación ARCA y envío de comprobantes por WhatsApp',
+      'Calendario de vencimientos y tareas del equipo',
       'Acompañamiento 1 a 1 en configuración'
     ]
   },
@@ -54,55 +57,65 @@ const PLANES_REFERENCIA = [
     precio: '$0',
     periodo: '/mes',
     destacado: true,
-    descripcion: 'El ecosistema completo para marcas que buscan escalar y automatizar.',
+    descripcion: 'El ecosistema completo para marcas y locales que buscan escalar y automatizar.',
     items: [
-      'Múltiples sucursales y traspasos con remito',
-      'GEMI AI: detección de oportunidades, promos y flyers',
-      'Caja ciega, PIN de descuentos y bitácora anti-robo',
-      'Panel Ejecutivo con márgenes reales',
+      'Múltiples sucursales, permisos por rol y traspasos con remito',
+      'GEMI AI: detección de oportunidades, promos y piezas gráficas',
+      'Integración con tienda online / e-commerce y control de márgenes',
+      'Caja ciega, PIN de descuentos y bitácora de control',
       'Acompañamiento prioritario 1 a 1 continuo'
     ]
   }
 ];
 
-const PRENDAS_DEMO = [
-  { id: '1', nombre: 'Remera Boxy Heavy', color: 'Negro', precio: 34000, talles: ['S', 'M', 'L'], stock: 14 },
-  { id: '2', nombre: 'Hoodie Oversize Wash', color: 'Carbón', precio: 68000, talles: ['M', 'L', 'XL'], stock: 8 },
-  { id: '3', nombre: 'Cargo Pant Baggy', color: 'Arena', precio: 74000, talles: ['38', '40', '42'], stock: 6 },
-];
+const ITEMS_DEMO_POR_RUBRO = {
+  indumentaria: [
+    { id: '1', nombre: 'Remera Boxy Heavy', variante: 'Negro', precio: 34000, opciones: ['S', 'M', 'L'], stock: 14 },
+    { id: '2', nombre: 'Hoodie Oversize Wash', variante: 'Carbón', precio: 68000, opciones: ['M', 'L', 'XL'], stock: 8 },
+    { id: '3', nombre: 'Cargo Pant Baggy', variante: 'Arena', precio: 74000, opciones: ['38', '40', '42'], stock: 6 },
+  ],
+  gastronomia: [
+    { id: 'g1', nombre: 'Combo Burger Doble + Papas', variante: 'Salón / Mostrador', precio: 14500, opciones: ['Simple', 'Doble', 'XL'], stock: 25 },
+    { id: 'g2', nombre: 'Café de Especialidad + Medialuna', variante: 'Turno Mañana', precio: 6800, opciones: ['Chico', 'Mediano', 'Grande'], stock: 40 },
+    { id: 'g3', nombre: 'Pizza Masa Madre Especial', variante: 'Take Away', precio: 18900, opciones: ['6 por.', '8 por.', 'XL'], stock: 15 },
+  ]
+};
 
 const FAQS = [
   {
     pregunta: '¿En qué se diferencia GEMI de otros sistemas tradicionales como Dux o Fudo?',
     respuesta:
-      'Los sistemas tradicionales solo cobran y llevan un stock básico, dejándote solo frente a tutoriales o bots de soporte. GEMI reúne en un mismo lugar el Punto de Venta, matriz de talles, facturación ARCA, calendario operativo, inteligencia artificial propia (GEMI AI) y un acompañamiento humano 1 a 1 para configurar y hacer crecer tu negocio.'
+      'Los sistemas tradicionales suelen enfocarse solo en cobrar o llevar un stock básico, dejándote solo frente a menús complejos o tickets lentos. GEMI reúne en un mismo lugar el Punto de Venta, control de stock y sucursales, facturación ARCA, calendario operativo, inteligencia artificial propia (GEMI AI) y un acompañamiento humano 1 a 1 para configurar y hacer crecer tu negocio.'
+  },
+  {
+    pregunta: '¿Sirve tanto para indumentaria como para gastronomía?',
+    respuesta:
+      'Sí. GEMI nace con una base sólida para locales de indumentaria (talles, colores, cambios, reservas y sucursales) y suma toda su estructura para gastronomía, con flujos adaptados por rubro, control de turnos de caja, stock, tareas del equipo y capacitaciones.'
   },
   {
     pregunta: '¿Cómo funciona el acompañamiento 1 a 1?',
     respuesta:
-      'Desde que creás tu cuenta, un especialista de nuestro equipo te acompaña paso a paso para importar tu catálogo desde Excel, configurar tus sucursales, dejar lista la facturación y armar tus primeras campañas.'
-  },
-  {
-    pregunta: '¿Qué hace exactamente GEMI AI por mi tienda?',
-    respuesta:
-      'Analiza tus ventas y stock real todos los días, detecta prendas estancadas o productos estrella, calcula hasta qué porcentaje de descuento podés ofrecer sin perder rentabilidad y genera textos y piezas gráficas listas para publicar.'
+      'Desde que empezás, te acompañamos paso a paso para importar tu catálogo desde Excel, ordenar tus categorías y sucursales, dejar lista la facturación y configurar el sistema según cómo trabaja realmente tu equipo.'
   },
   {
     pregunta: '¿Qué pasa si se corta internet en el local?',
     respuesta:
-      'GEMI cuenta con modo offline automático: podés seguir registrando ventas en el mostrador sin interrupciones y, apenas vuelve la conexión, toda la información se sincroniza sola.'
+      'GEMI cuenta con modo offline automático: podés seguir registrando ventas en el mostrador sin interrupciones y, apenas vuelve la conexión, la información se sincroniza de forma ordenada.'
   }
 ];
 
 export const LandingView = () => {
-  // Estados interactivos de la landing
-  const [carritoDemo, setCarritoDemo] = useState<{ id: string; nombre: string; talle: string; precio: number }[]>([
-    { id: '1-M', nombre: 'Remera Boxy Heavy', talle: 'M', precio: 34000 }
+  const [rubroDemo, setRubroDemo] = useState<'indumentaria' | 'gastronomia'>('indumentaria');
+  const [carritoDemo, setCarritoDemo] = useState<{ id: string; nombre: string; opcion: string; precio: number }[]>([
+    { id: '1-M', nombre: 'Remera Boxy Heavy', opcion: 'M', precio: 34000 }
   ]);
-  const [tallesElegidos, setTallesElegidos] = useState<Record<string, string>>({
+  const [opcionesElegidas, setOpcionesElegidas] = useState<Record<string, string>>({
     '1': 'M',
     '2': 'L',
-    '3': '40'
+    '3': '40',
+    'g1': 'Doble',
+    'g2': 'Mediano',
+    'g3': '8 por.'
   });
   const [ventaSimuladaOk, setVentaSimuladaOk] = useState(false);
 
@@ -110,6 +123,7 @@ export const LandingView = () => {
   const [descuentoDemoIA, setDescuentoDemoIA] = useState<number>(20);
   const [faqAbierta, setFaqAbierta] = useState<number | null>(0);
 
+  const catalogoDemoActual = ITEMS_DEMO_POR_RUBRO[rubroDemo];
   const telefonoLimpio = WHATSAPP_COMERCIAL.replace(/\D/g, '');
   const whatsappLink = telefonoLimpio
     ? `https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(
@@ -117,11 +131,19 @@ export const LandingView = () => {
       )}`
     : '';
 
-  const agregarAlCarritoDemo = (prenda: typeof PRENDAS_DEMO[0]) => {
-    const talle = tallesElegidos[prenda.id] || prenda.talles[0];
+  const handleCambiarRubroDemo = (nuevoRubro: 'indumentaria' | 'gastronomia') => {
+    setRubroDemo(nuevoRubro);
+    const primera = ITEMS_DEMO_POR_RUBRO[nuevoRubro][0];
+    const op = opcionesElegidas[primera.id] || primera.opciones[0];
+    setCarritoDemo([{ id: `${primera.id}-${op}-init`, nombre: primera.nombre, opcion: op, precio: primera.precio }]);
+    setVentaSimuladaOk(false);
+  };
+
+  const agregarAlCarritoDemo = (item: typeof ITEMS_DEMO_POR_RUBRO.indumentaria[0]) => {
+    const opcion = opcionesElegidas[item.id] || item.opciones[0];
     setCarritoDemo((prev) => [
       ...prev,
-      { id: `${prenda.id}-${talle}-${Date.now()}`, nombre: prenda.nombre, talle, precio: prenda.precio }
+      { id: `${item.id}-${opcion}-${Date.now()}`, nombre: item.nombre, opcion, precio: item.precio }
     ]);
     setVentaSimuladaOk(false);
   };
@@ -187,18 +209,17 @@ export const LandingView = () => {
 
       <main className="flex-1">
         {/* ================================================================= */}
-        {/* HERO SECTION INTERACTIVO (ESTILO FUDO)                            */}
+        {/* HERO SECTION INTERACTIVO                                          */}
         {/* ================================================================= */}
         <section className="relative overflow-hidden pt-12 pb-16 md:pt-16 md:pb-24 px-4 sm:px-6 border-b border-zinc-800/80">
-          {/* Resplandor sutil naranja del logo */}
           <div className="absolute -top-24 right-1/4 w-96 h-96 bg-[#FF4500]/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            {/* Columna Izquierda: Propuesta de Valor + Eslogan */}
+            {/* Columna Izquierda */}
             <div className="lg:col-span-6 space-y-6 text-left">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FF4500]/10 border border-[#FF4500]/30 text-[#FF4500] text-xs font-bold">
                 <Headphones className="w-3.5 h-3.5" />
-                Acompañamiento 1 a 1 único + Inteligencia Artificial incluida
+                Indumentaria y Gastronomía · IA + Acompañamiento 1 a 1
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">
@@ -211,7 +232,7 @@ export const LandingView = () => {
               </p>
 
               <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                Punto de venta ultrarrápido, stock con talles y colores, facturación ARCA, calendario operativo y campañas automáticas con <strong className="text-white">GEMI AI</strong>. Sin planillas sueltas y sin quedarte solo frente a la pantalla.
+                Reducí la carga operativa con punto de venta ágil, control multi-sucursal, carga desde Excel, facturación ARCA, calendario operativo y campañas con <strong className="text-white">GEMI AI</strong>, pensado para locales de indumentaria y gastronomía.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
@@ -249,68 +270,89 @@ export const LandingView = () => {
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Funciona incluso sin internet
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Sin instalaciones
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Indumentaria y Gastronomía
                 </span>
               </div>
             </div>
 
-            {/* Columna Derecha: SIMULADOR POS INTERACTIVO (ESTILO FUDO) */}
+            {/* Columna Derecha: SIMULADOR POS INTERACTIVO */}
             <div className="lg:col-span-6">
               <div className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4">
-                {/* Barra superior ventana */}
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#FF4500]" />
                     <span className="text-xs font-black tracking-wider text-white uppercase">
                       Mostrador en Vivo · GEMI POS
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#FF4500]/15 text-[#FF4500]">
-                    ¡Hacé clic y probalo!
-                  </span>
+
+                  <div className="inline-flex bg-[#121212] p-0.5 rounded-lg border border-zinc-800 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => handleCambiarRubroDemo('indumentaria')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                        rubroDemo === 'indumentaria'
+                          ? 'bg-[#FF4500] text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Indumentaria
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCambiarRubroDemo('gastronomia')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                        rubroDemo === 'gastronomia'
+                          ? 'bg-[#FF4500] text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Gastronomía
+                    </button>
+                  </div>
                 </div>
 
-                {/* Selector de prendas interactivo */}
+                {/* Selector de ítems interactivo */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {PRENDAS_DEMO.map((prenda) => {
-                    const talleActual = tallesElegidos[prenda.id] || prenda.talles[0];
+                  {catalogoDemoActual.map((item) => {
+                    const opcionActual = opcionesElegidas[item.id] || item.opciones[0];
                     return (
                       <div
-                        key={prenda.id}
+                        key={item.id}
                         className="bg-[#121212] border border-zinc-800 hover:border-[#FF4500]/60 rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition-all"
                       >
                         <div>
                           <div className="flex items-center justify-between text-[10px] text-zinc-400">
-                            <span>{prenda.color}</span>
-                            <span className="text-emerald-400 font-bold">{prenda.stock} disp.</span>
+                            <span className="truncate">{item.variante}</span>
+                            <span className="text-emerald-400 font-bold shrink-0">{item.stock} disp.</span>
                           </div>
-                          <p className="font-bold text-white text-xs mt-0.5">{prenda.nombre}</p>
+                          <p className="font-bold text-white text-xs mt-0.5 line-clamp-2">{item.nombre}</p>
                           <p className="font-mono font-black text-[#FF4500] text-sm mt-1">
-                            ${prenda.precio.toLocaleString('es-AR')}
+                            ${item.precio.toLocaleString('es-AR')}
                           </p>
                         </div>
 
                         <div className="space-y-2">
                           <div className="flex gap-1">
-                            {prenda.talles.map((t) => (
+                            {item.opciones.map((op) => (
                               <button
-                                key={t}
+                                key={op}
                                 type="button"
-                                onClick={() => setTallesElegidos((prev) => ({ ...prev, [prenda.id]: t }))}
-                                className={`flex-1 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                                  talleActual === t
+                                onClick={() => setOpcionesElegidas((prev) => ({ ...prev, [item.id]: op }))}
+                                className={`flex-1 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors truncate px-1 ${
+                                  opcionActual === op
                                     ? 'bg-white text-black'
                                     : 'bg-zinc-900 text-zinc-400 hover:text-white'
                                 }`}
                               >
-                                {t}
+                                {op}
                               </button>
                             ))}
                           </div>
 
                           <button
                             type="button"
-                            onClick={() => agregarAlCarritoDemo(prenda)}
+                            onClick={() => agregarAlCarritoDemo(item)}
                             className="w-full py-1.5 rounded-lg bg-[#FF4500]/15 hover:bg-[#FF4500] text-[#FF4500] hover:text-white font-bold text-[11px] flex items-center justify-center gap-1 transition-colors cursor-pointer"
                           >
                             <Plus className="w-3 h-3" /> Sumar
@@ -326,7 +368,7 @@ export const LandingView = () => {
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-zinc-300 flex items-center gap-1.5">
                       <ShoppingCart className="w-3.5 h-3.5 text-[#FF4500]" />
-                      Ticket Actual ({carritoDemo.length} {carritoDemo.length === 1 ? 'prenda' : 'prendas'})
+                      Ticket Actual ({carritoDemo.length} {carritoDemo.length === 1 ? 'ítem' : 'ítems'})
                     </span>
                     {carritoDemo.length > 0 && (
                       <button
@@ -344,7 +386,7 @@ export const LandingView = () => {
 
                   {carritoDemo.length === 0 ? (
                     <p className="text-[11px] text-zinc-500 py-3 text-center">
-                      Tocá "Sumar" en cualquier prenda de arriba para simular una venta.
+                      Tocá "Sumar" en cualquier opción de arriba para simular una venta.
                     </p>
                   ) : (
                     <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1">
@@ -353,10 +395,10 @@ export const LandingView = () => {
                           key={item.id}
                           className="flex items-center justify-between text-xs bg-[#1E1E1E] px-2.5 py-1.5 rounded-lg"
                         >
-                          <span className="text-zinc-200 font-medium">
-                            {item.nombre} <span className="text-zinc-400">(Talle {item.talle})</span>
+                          <span className="text-zinc-200 font-medium truncate pr-2">
+                            {item.nombre} <span className="text-zinc-400">({item.opcion})</span>
                           </span>
-                          <span className="font-mono font-bold text-white">
+                          <span className="font-mono font-bold text-white shrink-0">
                             ${item.precio.toLocaleString('es-AR')}
                           </span>
                         </div>
@@ -402,7 +444,7 @@ export const LandingView = () => {
         </section>
 
         {/* ================================================================= */}
-        {/* CARRUSEL / GRID DE MARCAS ALIADAS (LISTO PARA COMPLETAR)          */}
+        {/* CARRUSEL / GRID DE MARCAS ALIADAS                                 */}
         {/* ================================================================= */}
         <section className="py-10 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
           <div className="max-w-7xl mx-auto space-y-5 text-center">
@@ -428,7 +470,7 @@ export const LandingView = () => {
         </section>
 
         {/* ================================================================= */}
-        {/* EXPLORADOR INTERACTIVO POR PESTAÑAS (ESTILO FUDO)                 */}
+        {/* EXPLORADOR INTERACTIVO POR PESTAÑAS                               */}
         {/* ================================================================= */}
         <section id="interactivo" className="py-16 md:py-24 px-4 sm:px-6">
           <div className="max-w-6xl mx-auto space-y-10">
@@ -444,13 +486,12 @@ export const LandingView = () => {
               </p>
             </div>
 
-            {/* Selector de pestañas */}
             <div className="flex flex-wrap justify-center gap-2">
               {[
-                { id: 'pos', label: 'Punto de Venta & Talles', icon: Boxes },
+                { id: 'pos', label: 'Punto de Venta & Stock', icon: Boxes },
                 { id: 'ai', label: 'GEMI AI (Marketing)', icon: Sparkles },
-                { id: 'control', label: 'Caja, ARCA & Seguridad', icon: Lock },
-                { id: 'multi', label: 'Multisucursal & Traspasos', icon: Store },
+                { id: 'control', label: 'Caja, ARCA & Permisos', icon: Lock },
+                { id: 'multi', label: 'Multisucursal & Tienda Web', icon: Store },
                 { id: 'agenda', label: 'Calendario & Tareas', icon: Calendar },
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -473,23 +514,22 @@ export const LandingView = () => {
               })}
             </div>
 
-            {/* Panel dinámico según pestaña */}
             <div className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 md:p-10">
               {tabActiva === 'pos' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
                     <h3 className="text-2xl font-black text-white">
-                      Cobrá en segundos y controlá cada talle sin errores
+                      Cobrá en segundos, cargá desde Excel y controlá tu stock sin errores
                     </h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Olvidate de anotar ventas en cuadernos o buscar precios en planillas eternas. Cargá tu catálogo masivamente con Excel y vendé desde computadora, tablet o celular.
+                      Olvidate de anotar ventas en cuadernos o buscar precios en planillas eternas. Importá tu catálogo desde Excel, gestioná talles y colores en indumentaria o insumos y turnos en gastronomía, y cobrá desde computadora, tablet o celular.
                     </p>
                     <ul className="space-y-2.5 text-xs text-zinc-200">
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Matriz completa de talles, colores y códigos de barra.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Matriz de talles, colores, variantes e importación masiva por planilla.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Gestión integrada de señas, reservas y cambios de prendas.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Gestión integrada de señas, reservas, cambios y turnos de caja.
                       </li>
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Modo Offline automático: seguís cobrando aunque se corte internet.
@@ -498,7 +538,10 @@ export const LandingView = () => {
                   </div>
                   <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-3 text-xs">
                     <div className="flex justify-between items-center border-b border-zinc-800 pb-2">
-                      <span className="font-bold text-white">Matriz de Stock en Tiempo Real</span>
+                      <span className="font-bold text-white flex items-center gap-1.5">
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-[#FF4500]" />
+                        Stock & Variantes en Tiempo Real
+                      </span>
                       <span className="text-[10px] text-emerald-400 font-bold">Sincronizado</span>
                     </div>
                     <div className="space-y-2">
@@ -532,7 +575,7 @@ export const LandingView = () => {
                       GEMI AI: Tu inteligencia artificial comercial personalizada
                     </h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      A diferencia de otros sistemas que solo muestran números fríos, GEMI AI analiza tu inventario, detecta prendas sin rotación y te arma promociones rentables, textos para redes y piezas gráficas listas para descargar.
+                      A diferencia de otros sistemas que solo muestran números fríos, GEMI AI analiza tu inventario, detecta productos sin rotación y te arma promociones rentables, textos para redes y piezas gráficas listas para descargar.
                     </p>
                     <ul className="space-y-2.5 text-xs text-zinc-200">
                       <li className="flex items-center gap-2">
@@ -547,7 +590,6 @@ export const LandingView = () => {
                     </ul>
                   </div>
 
-                  {/* Simulador vivo de GEMI AI */}
                   <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-4 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white">Probá el Simulador de Margen GEMI AI</span>
@@ -602,10 +644,10 @@ export const LandingView = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
                     <h3 className="text-2xl font-black text-white">
-                      Delegá el mostrador con tranquilidad total
+                      Delegá el mostrador con roles, permisos y control total
                     </h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Cada apertura de caja, descuento especial o ajuste manual queda registrado en tiempo real para que tengas el control absoluto desde tu celular.
+                      Definí permisos claros por usuario, controlá cada apertura y cierre de caja, emití comprobantes electrónicos y registrá cada acción clave con trazabilidad.
                     </p>
                     <ul className="space-y-2.5 text-xs text-zinc-200">
                       <li className="flex items-center gap-2">
@@ -615,7 +657,7 @@ export const LandingView = () => {
                         <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Arqueo de caja ciego al cerrar cada turno.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> PIN de autorización de administrador para descuentos o anulaciones.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> PIN de autorización de administrador y control de accesos por rol.
                       </li>
                     </ul>
                   </div>
@@ -637,17 +679,17 @@ export const LandingView = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
                     <h3 className="text-2xl font-black text-white">
-                      Conectá todos tus locales y depósitos
+                      Conectá todos tus locales, depósitos y canales online
                     </h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Consultá desde el mostrador si un talle está disponible en otra sucursal y enviá mercadería con remitos digitales trazables.
+                      Consultá desde el mostrador si un ítem está disponible en otra sucursal, enviá mercadería con remitos digitales y mantené tu tienda online / web sincronizada.
                     </p>
                     <ul className="space-y-2.5 text-xs text-zinc-200">
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Stock unificado y por sucursal en tiempo real.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Stock por sucursal y traspasos entre locales con remito.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Traspasos entre locales con confirmación de recepción.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Sincronización con tienda online / e-commerce para evitar cruces de stock.
                       </li>
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Ranking de ventas y rentabilidad comparada por tienda.
@@ -655,18 +697,21 @@ export const LandingView = () => {
                     </ul>
                   </div>
                   <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-3 text-xs">
-                    <p className="font-bold text-white border-b border-zinc-800 pb-2">Disponibilidad entre Sucursales</p>
+                    <p className="font-bold text-white border-b border-zinc-800 pb-2 flex items-center gap-1.5">
+                      <Globe className="w-3.5 h-3.5 text-[#FF4500]" />
+                      Sucursales & Canales Conectados
+                    </p>
                     <div className="p-3 rounded-xl bg-[#1E1E1E] flex justify-between items-center">
                       <span>Sucursal Centro</span>
                       <span className="font-bold text-emerald-400">124 unidades · Caja Abierta</span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#1E1E1E] flex justify-between items-center">
-                      <span>Sucursal Shopping / Este</span>
-                      <span className="font-bold text-[#FF4500]">98 unidades · Caja Abierta</span>
+                      <span>Sucursal / Local Gastronómico</span>
+                      <span className="font-bold text-[#FF4500]">Turno Activo · Stock al día</span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#1E1E1E] flex justify-between items-center">
-                      <span>Depósito Central</span>
-                      <span className="font-bold text-zinc-300">410 unidades en reserva</span>
+                      <span>Tienda Online / Web</span>
+                      <span className="font-bold text-zinc-300">Catálogo sincronizado</span>
                     </div>
                   </div>
                 </div>
@@ -676,35 +721,38 @@ export const LandingView = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
                     <h3 className="text-2xl font-black text-white">
-                      Calendario operativo y tareas del equipo adentro del POS
+                      Calendario operativo, tareas del equipo y capacitaciones en un solo lugar
                     </h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Dejá de usar 4 aplicaciones distintas para organizar tu día. Asigná tareas a tus vendedores y agendá pagos a proveedores, cheques y lanzamientos en el mismo lugar.
+                      Dejá de usar varias aplicaciones sueltas para organizar tu día. Asigná tareas a tu equipo, agendá vencimientos y pagos, y accedé a capacitaciones en video según tu rubro.
                     </p>
                     <ul className="space-y-2.5 text-xs text-zinc-200">
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Checklist diario para apertura y cierre de locales.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Checklist diario de tareas para apertura, turno y cierre.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Calendario de vencimientos, pagos fijos y fechas de drops.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Calendario de vencimientos, pagos a proveedores y fechas clave.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Sincronizado con las campañas creadas por GEMI AI.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Capacitaciones por rubro (Indumentaria y Gastronomía) y campañas con GEMI AI.
                       </li>
                     </ul>
                   </div>
                   <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-2.5 text-xs">
-                    <p className="font-bold text-white border-b border-zinc-800 pb-2">Agenda Operativa del Día</p>
+                    <p className="font-bold text-white border-b border-zinc-800 pb-2 flex items-center gap-1.5">
+                      <UtensilsCrossed className="w-3.5 h-3.5 text-[#FF4500]" />
+                      Agenda Operativa del Día
+                    </p>
                     <div className="p-3 rounded-xl bg-[#1E1E1E] flex items-center justify-between">
-                      <span>✓ Controlar ingreso de mercadería nueva</span>
+                      <span>✓ Controlar ingreso de mercadería / insumos</span>
                       <span className="text-[10px] text-emerald-400 font-bold">Completado</span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#1E1E1E] flex items-center justify-between">
-                      <span>• Vencimiento pago taller / proveedor</span>
+                      <span>• Vencimiento pago proveedor / servicio</span>
                       <span className="text-[10px] text-[#FF4500] font-bold">Hoy</span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#1E1E1E] flex items-center justify-between">
-                      <span>• Publicar campaña fin de semana (GEMI AI)</span>
+                      <span>• Capacitación del equipo y promo del finde</span>
                       <span className="text-[10px] text-zinc-400 font-bold">Programado</span>
                     </div>
                   </div>
@@ -727,28 +775,28 @@ export const LandingView = () => {
                 Un acompañamiento 1 a 1 único. Nunca te dejamos solo.
               </h2>
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                Sabemos lo frustrante que es contratar un software y que te manden a leer manuales o hablar con un bot. En <strong>GEMI</strong> trabajamos mano a mano con vos desde el primer minuto.
+                Sabemos lo frustrante que es contratar un software y que te manden a leer manuales o hablar con un bot. En <strong>GEMI</strong> trabajamos mano a mano con vos desde el primer minuto, tanto en indumentaria como en gastronomía.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 <div className="bg-[#1E1E1E] border border-zinc-800 p-4 rounded-2xl">
                   <span className="text-lg font-black text-[#FF4500]">01</span>
                   <h4 className="font-bold text-white text-xs mt-1">Migración Asistida</h4>
                   <p className="text-[11px] text-zinc-400 mt-1">
-                    Te ayudamos a subir tus prendas, talles y precios sin perder tiempo.
+                    Te ayudamos a importar tu catálogo, stock y precios sin perder tiempo.
                   </p>
                 </div>
                 <div className="bg-[#1E1E1E] border border-zinc-800 p-4 rounded-2xl">
                   <span className="text-lg font-black text-[#FF4500]">02</span>
                   <h4 className="font-bold text-white text-xs mt-1">Puesta a Punto</h4>
                   <p className="text-[11px] text-zinc-400 mt-1">
-                    Configuramos tus sucursales, permisos y facturación ARCA junto a vos.
+                    Configuramos tus sucursales, roles, rubro y facturación ARCA junto a vos.
                   </p>
                 </div>
                 <div className="bg-[#1E1E1E] border border-zinc-800 p-4 rounded-2xl">
                   <span className="text-lg font-black text-[#FF4500]">03</span>
                   <h4 className="font-bold text-white text-xs mt-1">Soporte Directo</h4>
                   <p className="text-[11px] text-zinc-400 mt-1">
-                    Contacto humano directo para resolver dudas y optimizar tus ventas.
+                    Contacto humano directo para resolver dudas y acompañar el crecimiento del local.
                   </p>
                 </div>
               </div>
@@ -797,9 +845,9 @@ export const LandingView = () => {
               </div>
 
               {[
-                { feat: 'Punto de Venta + Matriz de Talles y Colores', trad: true, gemi: true },
+                { feat: 'Punto de Venta + Control de Stock, Sucursales y Excel', trad: true, gemi: true },
                 { feat: 'Facturación Electrónica ARCA + Tickets WhatsApp', trad: true, gemi: true },
-                { feat: 'Calendario Operativo y Tareas del Equipo integradas', trad: false, gemi: true },
+                { feat: 'Calendario Operativo, Tareas del Equipo y Rubros', trad: false, gemi: true },
                 { feat: 'Inteligencia Artificial propia (GEMI AI) para campañas', trad: false, gemi: true },
                 { feat: 'Escudo de margen antes de lanzar descuentos', trad: false, gemi: true },
                 { feat: 'Acompañamiento humano 1 a 1 en configuración', trad: false, gemi: true },
