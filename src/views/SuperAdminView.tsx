@@ -5,6 +5,7 @@ import { playGemiSound } from '../lib/sound';
 import { ConfiguracionArcaCard } from '../components/ConfiguracionArcaCard';
 import { ImportadorCatalogoModal } from '../components/ImportadorCatalogoModal';
 import { SuperAdminCursosModal } from '../components/SuperAdminCursosModal';
+import { SuperAdminConsultasExternas } from '../components/SuperAdminConsultasExternas';
 import type { Sucursal, Categoria, IntegracionEcommerce, PlanTier } from '../types/database';
 import {
   ShieldCheck,
@@ -37,7 +38,8 @@ import {
   Copy,
   Check,
   Link2,
-  Film
+  Film,
+  Inbox
 } from 'lucide-react';
 
 const MODULOS_DISPONIBLES = [
@@ -165,7 +167,8 @@ export const SuperAdminView = () => {
   const [loading, setLoading] = useState(true);
   const [errorAcceso, setErrorAcceso] = useState<string | null>(null);
 
-  const [tabActiva, setTabActiva] = useState<'clientes' | 'anuncios' | 'mejoras'>('clientes');
+  const [tabActiva, setTabActiva] = useState<'clientes' | 'consultas' | 'anuncios' | 'mejoras'>('clientes');
+  const [consultasNuevasCount, setConsultasNuevasCount] = useState(0);
   const [filtro, setFiltro] = useState<'todos' | 'clientes_saas' | 'internas' | 'semaforo_alerta' | 'inactivos_10d'>('todos');
   const [busqueda, setBusqueda] = useState('');
 
@@ -218,6 +221,14 @@ export const SuperAdminView = () => {
   const [mejoras, setMejoras] = useState<MejoraSaaS[]>([]);
   const [nuevaMejoraTitulo, setNuevaMejoraTitulo] = useState('');
   const [nuevaMejoraLocal, setNuevaMejoraLocal] = useState('General');
+
+  const cargarContadorConsultasExternas = async () => {
+    const { count } = await supabase
+      .from('consultas_externas')
+      .select('id', { count: 'exact', head: true })
+      .eq('estado', 'nueva');
+    setConsultasNuevasCount(count || 0);
+  };
 
   const cargarTodo = async () => {
     setLoading(true);
@@ -276,6 +287,8 @@ export const SuperAdminView = () => {
 
     if (mejData) setMejoras(mejData as MejoraSaaS[]);
 
+    await cargarContadorConsultasExternas();
+
     setLoading(false);
   };
 
@@ -283,7 +296,7 @@ export const SuperAdminView = () => {
     cargarTodo();
   }, []);
 
-  // Sonido en tiempo real cuando llega una nueva petición/mejora o interés en anuncio
+  // Sonido en tiempo real cuando llega una nueva petición/mejora, interés en anuncio o consulta externa
   useEffect(() => {
     const canalPeticiones = supabase
       .channel('gemi-superadmin-peticiones')
@@ -297,6 +310,29 @@ export const SuperAdminView = () => {
         () => {
           playGemiSound('superadmin_peticion');
           cargarTodo();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'consultas_externas'
+        },
+        () => {
+          playGemiSound('superadmin_peticion');
+          cargarContadorConsultasExternas();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'consultas_externas'
+        },
+        () => {
+          cargarContadorConsultasExternas();
         }
       )
       .on(
@@ -797,7 +833,7 @@ export const SuperAdminView = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Gestión de planes (Base, Pro, Multisucursal), rubros, cursos MP4, importación masiva, e-commerce y ARCA.
+            Gestión de planes (Base, Pro, Multisucursal), rubros, consultas externas, cursos MP4, importación masiva, e-commerce y ARCA.
           </p>
         </div>
 
@@ -811,7 +847,7 @@ export const SuperAdminView = () => {
             Cursos / Videos
           </button>
 
-          <div className="flex gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
             <button
               onClick={() => setTabActiva('clientes')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
@@ -819,6 +855,20 @@ export const SuperAdminView = () => {
               }`}
             >
               Cartera & ARCA
+            </button>
+            <button
+              onClick={() => setTabActiva('consultas')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                tabActiva === 'consultas' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Inbox className="w-3.5 h-3.5" />
+              <span>Consultas Externas</span>
+              {consultasNuevasCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#FF4500] text-white text-[10px] font-black">
+                  {consultasNuevasCount}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setTabActiva('mejoras')}
@@ -1131,7 +1181,10 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* TAB 2: VIERNES DE MEJORAS */}
+      {/* TAB 2: CONSULTAS EXTERNAS (PROSPECTOS DE LANDING / FUERA DE GEMI) */}
+      {tabActiva === 'consultas' && <SuperAdminConsultasExternas />}
+
+      {/* TAB 3: VIERNES DE MEJORAS */}
       {tabActiva === 'mejoras' && (
         <div className="space-y-4">
           <form
@@ -1216,7 +1269,7 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* TAB 3: ANUNCIO GLOBAL */}
+      {/* TAB 4: ANUNCIO GLOBAL */}
       {tabActiva === 'anuncios' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
@@ -1644,7 +1697,6 @@ export const SuperAdminView = () => {
               </label>
             </div>
 
-            {/* 1. Tipo de Local al principio para que quede catalogado */}
             <div className="bg-slate-950/90 border border-sky-500/30 rounded-xl p-3.5 space-y-2">
               <label className="block text-xs font-black uppercase tracking-wider text-sky-400">
                 1. Tipo de Local / Rubro (queda guardado para el local y sus cursos)
@@ -1670,7 +1722,6 @@ export const SuperAdminView = () => {
               </div>
             </div>
 
-            {/* 2. Nivel de Plan */}
             <div className="space-y-2">
               <span className="block text-xs font-bold text-slate-400">
                 2. Nivel de Plan (aplica módulos automáticamente, podés ajustar abajo)

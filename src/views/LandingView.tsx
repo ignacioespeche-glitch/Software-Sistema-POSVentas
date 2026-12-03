@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { BotonTema } from '../components/BotonTema';
+import { supabase } from '../lib/supabase';
 import {
   Boxes,
   Store,
@@ -174,10 +175,15 @@ export const LandingView = () => {
   const [descuentoDemoIA, setDescuentoDemoIA] = useState<number>(20);
   const [faqAbierta, setFaqAbierta] = useState<number | null>(0);
 
+  // Formulario de Consultas Externas (guarda directo en SuperAdmin)
   const [nombreContacto, setNombreContacto] = useState('');
+  const [contactoCliente, setContactoCliente] = useState('');
   const [rubroContacto, setRubroContacto] = useState<'Indumentaria' | 'Gastronomía' | 'Otro'>('Indumentaria');
+  const [planInteres, setPlanInteres] = useState<'Plan Base' | 'Plan Pro' | 'Plan Multisucursal' | 'A definir'>('Plan Pro');
   const [mensajeContacto, setMensajeContacto] = useState('');
+  const [enviandoContacto, setEnviandoContacto] = useState(false);
   const [enviadoContacto, setEnviadoContacto] = useState(false);
+  const [errorContacto, setErrorContacto] = useState('');
 
   const catalogoDemoActual = ITEMS_DEMO_POR_RUBRO[rubroDemo];
   const telefonoLimpio = WHATSAPP_COMERCIAL.replace(/\D/g, '');
@@ -215,23 +221,42 @@ export const LandingView = () => {
   const precioPromoDemo = precioBaseDemo * (1 - descuentoDemoIA / 100);
   const margenDemo = Math.round(((precioPromoDemo - costoBaseDemo) / precioPromoDemo) * 100);
 
-  const handleEnviarContacto = (e: React.FormEvent) => {
+  const handleEnviarContacto = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (telefonoLimpio) {
-      const texto = `Hola equipo de GEMI! Soy ${nombreContacto || 'un emprendedor'}, mi rubro es ${rubroContacto}. ${
-        mensajeContacto || 'Quiero info de los planes con el 50% OFF y acompañamiento 1 a 1.'
-      }`;
-      window.open(buildWhatsappUrl(texto), '_blank');
-    } else if (EMAIL_CONTACTO) {
-      const subject = encodeURIComponent(`Consulta GEMI (${rubroContacto}) - ${nombreContacto || 'Nuevo local'}`);
-      const body = encodeURIComponent(
-        `Nombre: ${nombreContacto || '-'}\nRubro: ${rubroContacto}\nMensaje: ${
-          mensajeContacto || 'Quiero información sobre los planes de GEMI.'
-        }`
-      );
-      window.location.href = `mailto:${EMAIL_CONTACTO}?subject=${subject}&body=${body}`;
+    if (!nombreContacto.trim() || !contactoCliente.trim()) {
+      setErrorContacto('Completá tu nombre y un WhatsApp o email para poder responderte.');
+      return;
     }
-    setEnviadoContacto(true);
+
+    setErrorContacto('');
+    setEnviandoContacto(true);
+
+    try {
+      const { error } = await supabase.from('consultas_externas').insert({
+        nombre: nombreContacto.trim(),
+        contacto: contactoCliente.trim(),
+        rubro: rubroContacto,
+        plan_interes: planInteres,
+        mensaje:
+          mensajeContacto.trim() ||
+          `Consulta desde la landing de GEMI (${planInteres} · 50% OFF · Acompañamiento 1 a 1).`,
+        origen: 'landing',
+        estado: 'nueva'
+      });
+
+      if (error) {
+        setErrorContacto('No se pudo registrar en este momento. Probá escribirnos directo por WhatsApp o email.');
+      } else {
+        setEnviadoContacto(true);
+        setNombreContacto('');
+        setContactoCliente('');
+        setMensajeContacto('');
+      }
+    } catch {
+      setErrorContacto('Error de conexión. Probá nuevamente o escribinos por WhatsApp.');
+    } finally {
+      setEnviandoContacto(false);
+    }
   };
 
   const bgPage = esClaro ? 'bg-slate-50 text-slate-900' : 'bg-[#121212] text-zinc-100';
@@ -1252,7 +1277,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* CONTACTANOS */}
+        {/* CONTACTANOS -> GUARDA EN CONSULTAS EXTERNAS DE SUPERADMIN */}
         <section id="contacto" className={`py-16 px-4 sm:px-6 border-t ${borderBase}`}>
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-5">
@@ -1264,7 +1289,7 @@ export const LandingView = () => {
                   Hablemos sobre tu local
                 </h2>
                 <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
-                  Escribinos por el canal que te resulte más cómodo para coordinar una demo, consultar por el 50% OFF o arrancar con acompañamiento 1 a 1.
+                  Dejanos tu consulta acá y nuestro equipo (Ignacio, Juan Martín o Giuliano) se comunica directo con vos para coordinar una demo o activar el 50% OFF.
                 </p>
               </div>
 
@@ -1335,17 +1360,37 @@ export const LandingView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={`block font-bold ${textMuted} mb-1`}>Tu nombre o marca</label>
+                  <label className={`block font-bold ${textMuted} mb-1`}>Tu nombre o marca *</label>
                   <input
                     type="text"
                     required
                     placeholder="Ej. Lucas / Local Centro"
                     value={nombreContacto}
-                    onChange={(e) => setNombreContacto(e.target.value)}
+                    onChange={(e) => {
+                      setNombreContacto(e.target.value);
+                      setEnviadoContacto(false);
+                    }}
                     className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                   />
                 </div>
 
+                <div>
+                  <label className={`block font-bold ${textMuted} mb-1`}>WhatsApp o Email para responderte *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. 261 555-1234 o tu@mail.com"
+                    value={contactoCliente}
+                    onChange={(e) => {
+                      setContactoCliente(e.target.value);
+                      setEnviadoContacto(false);
+                    }}
+                    className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={`block font-bold ${textMuted} mb-1`}>Tipo de local / rubro</label>
                   <select
@@ -1358,6 +1403,20 @@ export const LandingView = () => {
                     <option value="Otro">Otro comercio</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className={`block font-bold ${textMuted} mb-1`}>Plan de interés (50% OFF)</label>
+                  <select
+                    value={planInteres}
+                    onChange={(e) => setPlanInteres(e.target.value as any)}
+                    className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
+                  >
+                    <option value="Plan Base">Plan Base</option>
+                    <option value="Plan Pro">Plan Pro (Recomendado)</option>
+                    <option value="Plan Multisucursal">Plan Multisucursal</option>
+                    <option value="A definir">Quiero que me asesoren</option>
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -1366,15 +1425,24 @@ export const LandingView = () => {
                   rows={3}
                   placeholder="Contanos cuántas sucursales tenés, si querés el 50% OFF o qué necesitás ordenar..."
                   value={mensajeContacto}
-                  onChange={(e) => setMensajeContacto(e.target.value)}
+                  onChange={(e) => {
+                    setMensajeContacto(e.target.value);
+                    setEnviadoContacto(false);
+                  }}
                   className={`w-full ${bgInner} border rounded-xl p-3.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                 />
               </div>
 
+              {errorContacto && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold">
+                  {errorContacto}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 {enviadoContacto ? (
                   <span className="text-emerald-500 font-bold">
-                    ✓ ¡Listo! Se abrió tu canal de contacto con el mensaje preparado.
+                    ✓ ¡Consulta recibida! Nuestro equipo la recibió y se va a contactar con vos a la brevedad.
                   </span>
                 ) : (
                   <span className={textMuted}>
@@ -1384,9 +1452,10 @@ export const LandingView = () => {
 
                 <button
                   type="submit"
-                  className="px-6 py-3 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black uppercase tracking-wider cursor-pointer inline-flex items-center gap-2 transition-colors"
+                  disabled={enviandoContacto}
+                  className="px-6 py-3 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] disabled:opacity-50 text-white font-black uppercase tracking-wider cursor-pointer inline-flex items-center gap-2 transition-colors"
                 >
-                  Enviar consulta <ArrowRight className="w-4 h-4" />
+                  {enviandoContacto ? 'Enviando...' : 'Enviar consulta'} <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </form>
