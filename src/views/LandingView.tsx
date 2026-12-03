@@ -19,14 +19,45 @@ import {
   Receipt,
   UtensilsCrossed,
   FileSpreadsheet,
-  Globe
+  Globe,
+  Mail,
+  Instagram,
+  Facebook,
+  Flame,
+  Users,
+  Rocket
 } from 'lucide-react';
 
 // =========================================================================
-// CONFIGURACIÓN COMERCIAL Y MARCAS ALIADAS (Editá esta sección cuando quieras)
+// CONFIGURACIÓN COMERCIAL, REDES Y EQUIPO (Editá esta sección cuando quieras)
 // =========================================================================
 const WHATSAPP_COMERCIAL: string = ''; // Ej: '5492615551234'
-const MOSTRAR_PRECIOS: boolean = false; // Cambiar a true cuando publiquen valores
+const EMAIL_CONTACTO: string = 'contacto@gemisoftware.com';
+const INSTAGRAM_URL: string = 'https://instagram.com';
+const FACEBOOK_URL: string = 'https://facebook.com';
+const MOSTRAR_DESCUENTO_50: boolean = true;
+
+// Completá los nombres, roles y bio breve de los 3 fundadores / equipo
+const EQUIPO_GEMI = [
+  {
+    nombre: 'Ignacio Espeche',
+    rol: 'Producto, Tecnología & GEMI AI',
+    bio: 'Arquitectura del sistema, POS, automatizaciones, IA y experiencia de uso en el local.',
+    iniciales: 'IE'
+  },
+  {
+    nombre: 'Integrante #2',
+    rol: 'Operaciones, Implementación & Rubros',
+    bio: 'Acompañamiento 1 a 1, puesta a punto de locales, migración de datos y adaptación operativa.',
+    iniciales: 'G2'
+  },
+  {
+    nombre: 'Integrante #3',
+    rol: 'Customer Success, Comercial & Crecimiento',
+    bio: 'Soporte cercano a cada comercio, onboarding de equipos y expansión de marcas y sucursales.',
+    iniciales: 'G3'
+  }
+];
 
 // Agregá o editá acá las marcas amigas que trabajan con GEMI
 const MARCAS_ALIADAS = [
@@ -38,32 +69,47 @@ const MARCAS_ALIADAS = [
   { nombre: 'LOCAL GASTRONÓMICO', rubro: 'Próximo rubro en GEMI', activa: false },
 ];
 
-const PLANES_REFERENCIA = [
+const PLANES = [
   {
-    nombre: 'Plan Local Único',
-    precio: '$0',
-    periodo: '/mes',
-    descripcion: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
+    id: 'base',
+    nombre: 'Plan Base',
+    precioRegular: 40000,
+    subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
+    destacado: false,
     items: [
       '1 Sucursal operativa + Modo Offline automático',
-      'Punto de Venta ágil, caja por turno y carga desde Excel',
+      'POS de ventas, caja por turno y carga desde Excel',
       'Facturación ARCA y envío de comprobantes por WhatsApp',
       'Calendario de vencimientos y tareas del equipo',
       'Acompañamiento 1 a 1 en configuración'
     ]
   },
   {
-    nombre: 'Plan Marca Full + GEMI AI',
-    precio: '$0',
-    periodo: '/mes',
+    id: 'pro',
+    nombre: 'Plan Pro',
+    precioRegular: 70000,
+    subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
     destacado: true,
-    descripcion: 'El ecosistema completo para marcas y locales que buscan escalar y automatizar.',
     items: [
-      'Múltiples sucursales, permisos por rol y traspasos con remito',
-      'GEMI AI: detección de oportunidades, promos y piezas gráficas',
-      'Integración con tienda online / e-commerce y control de márgenes',
-      'Caja ciega, PIN de descuentos y bitácora de control',
-      'Acompañamiento prioritario 1 a 1 continuo'
+      'Todo lo del Plan Base',
+      'GEMI AI: promociones, márgenes y piezas gráficas',
+      'Integración con tienda online / e-commerce',
+      'Capacitaciones en video organizadas por rubro',
+      'Acompañamiento prioritario 1 a 1'
+    ]
+  },
+  {
+    id: 'multisucursal',
+    nombre: 'Plan Multisucursal',
+    precioRegular: 110000,
+    subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
+    destacado: false,
+    items: [
+      'Todo lo del Plan Pro',
+      'Múltiples sucursales y traspasos de stock con remito',
+      'Permisos avanzados por rol y control de caja/márgenes',
+      'API para web propia y acceso ampliado a cursos',
+      'Soporte y estrategia continua con el equipo'
     ]
   }
 ];
@@ -123,13 +169,23 @@ export const LandingView = () => {
   const [descuentoDemoIA, setDescuentoDemoIA] = useState<number>(20);
   const [faqAbierta, setFaqAbierta] = useState<number | null>(0);
 
+  // Formulario rápido de contacto
+  const [nombreContacto, setNombreContacto] = useState('');
+  const [rubroContacto, setRubroContacto] = useState<'Indumentaria' | 'Gastronomía' | 'Otro'>('Indumentaria');
+  const [mensajeContacto, setMensajeContacto] = useState('');
+  const [enviadoContacto, setEnviadoContacto] = useState(false);
+
   const catalogoDemoActual = ITEMS_DEMO_POR_RUBRO[rubroDemo];
   const telefonoLimpio = WHATSAPP_COMERCIAL.replace(/\D/g, '');
-  const whatsappLink = telefonoLimpio
-    ? `https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(
-        'Hola equipo de GEMI! Quiero conocer más sobre el sistema y el acompañamiento 1 a 1 para mi negocio.'
-      )}`
-    : '';
+
+  const buildWhatsappUrl = (textoCustom?: string) => {
+    const msg =
+      textoCustom ||
+      'Hola equipo de GEMI! Quiero aprovechar la promo del 50% OFF y conocer más sobre el sistema y el acompañamiento 1 a 1.';
+    return telefonoLimpio ? `https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(msg)}` : '';
+  };
+
+  const whatsappLink = buildWhatsappUrl();
 
   const handleCambiarRubroDemo = (nuevoRubro: 'indumentaria' | 'gastronomia') => {
     setRubroDemo(nuevoRubro);
@@ -150,14 +206,47 @@ export const LandingView = () => {
 
   const totalDemo = carritoDemo.reduce((acc, item) => acc + item.precio, 0);
 
-  // Cálculo en vivo para el simulador de GEMI AI
   const precioBaseDemo = 68000;
   const costoBaseDemo = 29000;
   const precioPromoDemo = precioBaseDemo * (1 - descuentoDemoIA / 100);
   const margenDemo = Math.round(((precioPromoDemo - costoBaseDemo) / precioPromoDemo) * 100);
 
+  const handleEnviarContacto = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (telefonoLimpio) {
+      const texto = `Hola equipo de GEMI! Soy ${nombreContacto || 'un emprendedor'}, mi rubro es ${rubroContacto}. ${
+        mensajeContacto || 'Quiero info de los planes con el 50% OFF y acompañamiento 1 a 1.'
+      }`;
+      window.open(buildWhatsappUrl(texto), '_blank');
+    } else if (EMAIL_CONTACTO) {
+      const subject = encodeURIComponent(`Consulta GEMI (${rubroContacto}) - ${nombreContacto || 'Nuevo local'}`);
+      const body = encodeURIComponent(
+        `Nombre: ${nombreContacto || '-'}\nRubro: ${rubroContacto}\nMensaje: ${
+          mensajeContacto || 'Quiero información sobre los planes de GEMI.'
+        }`
+      );
+      window.location.href = `mailto:${EMAIL_CONTACTO}?subject=${subject}&body=${body}`;
+    }
+    setEnviadoContacto(true);
+  };
+
   return (
     <div className="min-h-screen bg-[#121212] text-zinc-100 flex flex-col justify-between selection:bg-[#FF4500] selection:text-white">
+      {/* ================================================================= */}
+      {/* BANNER PROMO 50% OFF                                              */}
+      {/* ================================================================= */}
+      {MOSTRAR_DESCUENTO_50 && (
+        <div className="bg-[#FF4500] text-white text-xs py-2 px-4 text-center font-bold flex items-center justify-center gap-2 flex-wrap">
+          <Flame className="w-4 h-4 shrink-0" />
+          <span>
+            PROMO APERTURA: <strong>50% OFF</strong> en tu arranque con GEMI + acompañamiento 1 a 1 incluido.
+          </span>
+          <a href="#planes" className="underline font-black hover:opacity-90">
+            Ver planes
+          </a>
+        </div>
+      )}
+
       {/* ================================================================= */}
       {/* NAVBAR COMERCIAL                                                  */}
       {/* ================================================================= */}
@@ -175,18 +264,21 @@ export const LandingView = () => {
             />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-xs font-bold text-zinc-400">
+          <nav className="hidden lg:flex items-center gap-6 text-xs font-bold text-zinc-400">
             <a href="#interactivo" className="hover:text-white transition-colors">
               Probalo en Vivo
             </a>
-            <a href="#gemi-ai" className="hover:text-white transition-colors">
-              GEMI AI
+            <a href="#como-arrancas" className="hover:text-white transition-colors">
+              Cómo Arrancás
             </a>
-            <a href="#acompanamiento" className="hover:text-white transition-colors">
-              Acompañamiento 1 a 1
+            <a href="#planes" className="hover:text-white transition-colors">
+              Planes (50% OFF)
             </a>
-            <a href="#comparativa" className="hover:text-white transition-colors">
-              ¿Por qué GEMI?
+            <a href="#nosotros" className="hover:text-white transition-colors">
+              Nosotros
+            </a>
+            <a href="#contacto" className="hover:text-white transition-colors">
+              Contactanos
             </a>
           </nav>
 
@@ -215,7 +307,6 @@ export const LandingView = () => {
           <div className="absolute -top-24 right-1/4 w-96 h-96 bg-[#FF4500]/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            {/* Columna Izquierda */}
             <div className="lg:col-span-6 space-y-6 text-left">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FF4500]/10 border border-[#FF4500]/30 text-[#FF4500] text-xs font-bold">
                 <Headphones className="w-3.5 h-3.5" />
@@ -236,12 +327,12 @@ export const LandingView = () => {
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-                <Link
-                  to="/onboarding"
+                <a
+                  href="#planes"
                   className="px-7 py-4 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black text-sm inline-flex items-center justify-center gap-2 transition-all shadow-xl shadow-[#FF4500]/25"
                 >
-                  Crear mi cuenta gratis <ArrowRight className="w-4 h-4" />
-                </Link>
+                  Ver planes con 50% OFF <ArrowRight className="w-4 h-4" />
+                </a>
 
                 {whatsappLink ? (
                   <a
@@ -254,10 +345,10 @@ export const LandingView = () => {
                   </a>
                 ) : (
                   <a
-                    href="#interactivo"
+                    href="#contacto"
                     className="px-6 py-4 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
                   >
-                    Probar demo interactiva
+                    Contactar al equipo
                   </a>
                 )}
               </div>
@@ -275,7 +366,7 @@ export const LandingView = () => {
               </div>
             </div>
 
-            {/* Columna Derecha: SIMULADOR POS INTERACTIVO */}
+            {/* SIMULADOR POS INTERACTIVO */}
             <div className="lg:col-span-6">
               <div className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
@@ -312,7 +403,6 @@ export const LandingView = () => {
                   </div>
                 </div>
 
-                {/* Selector de ítems interactivo */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {catalogoDemoActual.map((item) => {
                     const opcionActual = opcionesElegidas[item.id] || item.opciones[0];
@@ -363,7 +453,6 @@ export const LandingView = () => {
                   })}
                 </div>
 
-                {/* Ticket en vivo */}
                 <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-3.5 space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-zinc-300 flex items-center gap-1.5">
@@ -444,7 +533,7 @@ export const LandingView = () => {
         </section>
 
         {/* ================================================================= */}
-        {/* CARRUSEL / GRID DE MARCAS ALIADAS                                 */}
+        {/* MARCAS ALIADAS                                                    */}
         {/* ================================================================= */}
         <section className="py-10 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
           <div className="max-w-7xl mx-auto space-y-5 text-center">
@@ -465,6 +554,57 @@ export const LandingView = () => {
                   <span className="text-[10px] text-zinc-500 mt-0.5">{marca.rubro}</span>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================= */}
+        {/* SECCIÓN EXTRA: CÓMO ARRANCÁS EN 3 PASOS                          */}
+        {/* ================================================================= */}
+        <section id="como-arrancas" className="py-14 px-4 sm:px-6 border-b border-zinc-800/80">
+          <div className="max-w-6xl mx-auto space-y-8">
+            <div className="text-center max-w-2xl mx-auto space-y-2">
+              <span className="text-xs font-black uppercase tracking-widest text-[#FF4500] inline-flex items-center gap-1.5">
+                <Rocket className="w-3.5 h-3.5" /> Puesta en marcha simple
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-black text-white">
+                Cómo arrancás con GEMI sin perder tiempo
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                Un proceso claro para que pases de planillas o sistemas lentos a operar ordenado en pocos días.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-5 space-y-2">
+                <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-[#FF4500]/15 text-[#FF4500]">
+                  PASO 01
+                </span>
+                <h3 className="text-base font-black text-white pt-1">Elegís plan y rubro</h3>
+                <p className="text-zinc-400 leading-relaxed">
+                  Definís el plan que mejor se adapta a tu local (Base, Pro o Multisucursal) y el rubro de operación.
+                </p>
+              </div>
+
+              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-5 space-y-2">
+                <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-[#FF4500]/15 text-[#FF4500]">
+                  PASO 02
+                </span>
+                <h3 className="text-base font-black text-white pt-1">Configuramos 1 a 1</h3>
+                <p className="text-zinc-400 leading-relaxed">
+                  Te acompañamos a cargar catálogo desde Excel, configurar cajas, sucursales, permisos y facturación ARCA.
+                </p>
+              </div>
+
+              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-5 space-y-2">
+                <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-[#FF4500]/15 text-[#FF4500]">
+                  PASO 03
+                </span>
+                <h3 className="text-base font-black text-white pt-1">Vendés, medís y escalás</h3>
+                <p className="text-zinc-400 leading-relaxed">
+                  Operás en el mostrador, organizás tareas del equipo, impulsás promos con GEMI AI y sumás sucursales.
+                </p>
+              </div>
             </div>
           </div>
         </section>
@@ -763,9 +903,96 @@ export const LandingView = () => {
         </section>
 
         {/* ================================================================= */}
-        {/* BLOQUE DIFERENCIAL: ACOMPAÑAMIENTO 1 A 1 ÚNICO                    */}
+        {/* APARTADO DE PLANES CON PROMO 50% OFF                              */}
         {/* ================================================================= */}
-        <section id="acompanamiento" className="py-16 px-4 sm:px-6 bg-[#181818] border-y border-zinc-800/80">
+        <section id="planes" className="py-16 md:py-24 px-4 sm:px-6 bg-[#181818] border-y border-zinc-800/80">
+          <div className="max-w-6xl mx-auto space-y-10">
+            <div className="text-center max-w-2xl mx-auto space-y-3">
+              {MOSTRAR_DESCUENTO_50 && (
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FF4500]/15 border border-[#FF4500]/40 text-[#FF4500] text-xs font-black uppercase tracking-wider">
+                  <Flame className="w-3.5 h-3.5" /> 50% OFF Especial Lanzamiento
+                </div>
+              )}
+              <h2 className="text-2xl sm:text-4xl font-black text-white">
+                Planes pensados para crecer con vos
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                Elegí tu plan para indumentaria o gastronomía y aprovechá el 50% OFF promocional con acompañamiento 1 a 1.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {PLANES.map((plan) => {
+                const precioPromo = Math.round(plan.precioRegular * 0.5);
+                return (
+                  <div
+                    key={plan.id}
+                    className={`rounded-3xl p-6 border flex flex-col justify-between space-y-6 transition-all ${
+                      plan.destacado
+                        ? 'bg-[#1E1E1E] border-[#FF4500] shadow-xl shadow-[#FF4500]/15'
+                        : 'bg-[#1E1E1E]/80 border-zinc-800 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-black text-lg text-white">{plan.nombre}</h3>
+                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FF4500]/15 text-[#FF4500] border border-[#FF4500]/30">
+                          {plan.destacado ? 'Más elegido · 50% OFF' : '50% OFF'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-0.5">
+                        {MOSTRAR_DESCUENTO_50 && (
+                          <span className="text-xs font-mono line-through text-zinc-500 block">
+                            ${plan.precioRegular.toLocaleString('es-AR')}/mes
+                          </span>
+                        )}
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-3xl font-black text-white font-mono">
+                            ${(MOSTRAR_DESCUENTO_50 ? precioPromo : plan.precioRegular).toLocaleString('es-AR')}
+                          </span>
+                          <span className="text-xs text-zinc-400">/mes</span>
+                          {MOSTRAR_DESCUENTO_50 && (
+                            <span className="text-[11px] font-black text-emerald-400 ml-1">
+                              Ahorrás ${(plan.precioRegular - precioPromo).toLocaleString('es-AR')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-zinc-400 leading-relaxed">{plan.subtitulo}</p>
+
+                      <ul className="space-y-2.5 pt-3 border-t border-zinc-800/80 text-xs text-zinc-200">
+                        {plan.items.map((item) => (
+                          <li key={item} className="flex items-start gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0 mt-0.5" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <Link
+                      to={`/onboarding?plan=${plan.id}`}
+                      className={`w-full py-3.5 rounded-xl font-black text-xs text-center uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 ${
+                        plan.destacado
+                          ? 'bg-[#FF4500] hover:bg-[#ff571a] text-white shadow-lg shadow-[#FF4500]/20'
+                          : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                      }`}
+                    >
+                      Quiero el {plan.nombre} <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================= */}
+        {/* ACOMPAÑAMIENTO 1 A 1 + CONOCÉ A NOSOTROS 3                        */}
+        {/* ================================================================= */}
+        <section id="acompanamiento" className="py-16 px-4 sm:px-6 border-b border-zinc-800/80">
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#FF4500]">
@@ -823,6 +1050,43 @@ export const LandingView = () => {
           </div>
         </section>
 
+        {/* SECCIÓN: CONOCÉ A NOSOTROS 3 */}
+        <section id="nosotros" className="py-16 md:py-20 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
+          <div className="max-w-6xl mx-auto space-y-10">
+            <div className="text-center max-w-2xl mx-auto space-y-2">
+              <span className="text-xs font-black uppercase tracking-widest text-[#FF4500] inline-flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" /> Quiénes estamos detrás
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black text-white">
+                Conocé a nosotros 3
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                Un equipo cercano que construye GEMI desde la operación real del comercio y acompaña de cerca a cada local.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {EQUIPO_GEMI.map((miembro) => (
+                <div
+                  key={miembro.nombre}
+                  className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 space-y-4 hover:border-[#FF4500]/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-[#FF4500]/15 border border-[#FF4500]/30 flex items-center justify-center font-black text-sm text-[#FF4500] shrink-0">
+                      {miembro.iniciales}
+                    </div>
+                    <div>
+                      <h3 className="font-black text-white text-base">{miembro.nombre}</h3>
+                      <p className="text-[11px] font-bold text-[#FF4500]">{miembro.rol}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-zinc-400 leading-relaxed">{miembro.bio}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* ================================================================= */}
         {/* TABLA COMPARATIVA: GEMI VS SISTEMAS TRADICIONALES                 */}
         {/* ================================================================= */}
@@ -876,7 +1140,7 @@ export const LandingView = () => {
         </section>
 
         {/* ================================================================= */}
-        {/* PREGUNTAS FRECUENTES (ACORDEÓN INTERACTIVO)                       */}
+        {/* PREGUNTAS FRECUENTES                                              */}
         {/* ================================================================= */}
         <section className="py-12 px-4 sm:px-6 bg-[#181818] border-t border-zinc-800/80">
           <div className="max-w-3xl mx-auto space-y-6">
@@ -917,75 +1181,141 @@ export const LandingView = () => {
         </section>
 
         {/* ================================================================= */}
-        {/* CTA FINAL / PLANES                                                */}
+        {/* SECCIÓN CONTACTANOS (MAIL, WHATSAPP, INSTAGRAM, FACEBOOK)         */}
         {/* ================================================================= */}
-        <section id="empezar" className="py-16 px-4 sm:px-6 border-t border-zinc-800">
-          <div className="max-w-5xl mx-auto space-y-8">
-            {MOSTRAR_PRECIOS ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {PLANES_REFERENCIA.map((plan) => (
-                  <div
-                    key={plan.nombre}
-                    className={`rounded-3xl p-6 border flex flex-col justify-between space-y-6 ${
-                      plan.destacado
-                        ? 'bg-[#1E1E1E] border-[#FF4500] shadow-xl shadow-[#FF4500]/10'
-                        : 'bg-[#1E1E1E]/70 border-zinc-800'
-                    }`}
-                  >
-                    <div className="space-y-3">
-                      <h3 className="font-black text-lg text-white">{plan.nombre}</h3>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-black text-[#FF4500]">{plan.precio}</span>
-                        <span className="text-xs text-zinc-400">{plan.periodo}</span>
-                      </div>
-                      <p className="text-xs text-zinc-400">{plan.descripcion}</p>
-                      <ul className="space-y-2 pt-2 text-xs text-zinc-200">
-                        {plan.items.map((item) => (
-                          <li key={item} className="flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <Link
-                      to="/onboarding"
-                      className="w-full py-3.5 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black text-xs text-center uppercase tracking-wider transition-colors"
-                    >
-                      Probar Gratis
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="bg-[#1E1E1E] border border-[#FF4500]/40 rounded-3xl p-8 md:p-12 text-center max-w-3xl mx-auto space-y-5 shadow-2xl">
-                <h3 className="text-2xl sm:text-3xl font-black text-white">
-                  Empezá hoy con GEMI y transformá la gestión de tu negocio
-                </h3>
-                <p className="text-xs sm:text-sm text-zinc-300 max-w-xl mx-auto leading-relaxed">
-                  Toda la gestión de tu negocio en un mismo lugar. Tu inteligencia artificial personalizada y un acompañamiento 1 a 1 único.
+        <section id="contacto" className="py-16 px-4 sm:px-6 border-t border-zinc-800 bg-[#121212]">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 space-y-5">
+              <div className="space-y-2">
+                <span className="text-xs font-black uppercase tracking-widest text-[#FF4500]">
+                  Contactanos
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-black text-white">
+                  Hablemos sobre tu local
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Escribinos por el canal que te resulte más cómodo para coordinar una demo, consultar por el 50% OFF o arrancar con acompañamiento 1 a 1.
                 </p>
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                  <Link
-                    to="/onboarding"
-                    className="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-lg shadow-[#FF4500]/25"
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <a
+                  href={whatsappLink || '#contacto'}
+                  target={whatsappLink ? '_blank' : undefined}
+                  rel={whatsappLink ? 'noreferrer' : undefined}
+                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-emerald-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                >
+                  <MessageCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-black text-white">WhatsApp</p>
+                    <p className="text-[11px] text-zinc-400 truncate">
+                      {WHATSAPP_COMERCIAL || 'Consultar por WhatsApp'}
+                    </p>
+                  </div>
+                </a>
+
+                <a
+                  href={`mailto:${EMAIL_CONTACTO}`}
+                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                >
+                  <Mail className="w-5 h-5 text-[#FF4500] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-black text-white">Email</p>
+                    <p className="text-[11px] text-zinc-400 truncate">{EMAIL_CONTACTO}</p>
+                  </div>
+                </a>
+
+                <a
+                  href={INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                >
+                  <Instagram className="w-5 h-5 text-pink-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-black text-white">Instagram</p>
+                    <p className="text-[11px] text-zinc-400 truncate">@gemisoftware</p>
+                  </div>
+                </a>
+
+                <a
+                  href={FACEBOOK_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-sky-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                >
+                  <Facebook className="w-5 h-5 text-sky-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-black text-white">Facebook</p>
+                    <p className="text-[11px] text-zinc-400 truncate">GEMI Software</p>
+                  </div>
+                </a>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleEnviarContacto}
+              className="lg:col-span-7 bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 sm:p-8 space-y-4 text-xs"
+            >
+              <h3 className="font-black text-base text-white">Mandanos un mensaje rápido</h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-zinc-400 mb-1">Tu nombre o marca</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. Lucas / Local Centro"
+                    value={nombreContacto}
+                    onChange={(e) => setNombreContacto(e.target.value)}
+                    className="w-full bg-[#121212] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-[#FF4500]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-zinc-400 mb-1">Tipo de local / rubro</label>
+                  <select
+                    value={rubroContacto}
+                    onChange={(e) => setRubroContacto(e.target.value as any)}
+                    className="w-full bg-[#121212] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-[#FF4500]"
                   >
-                    Crear mi tienda gratis <ArrowRight className="w-4 h-4" />
-                  </Link>
-                  {whatsappLink && (
-                    <a
-                      href={whatsappLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#121212] hover:bg-zinc-900 border border-zinc-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <MessageCircle className="w-4 h-4 text-emerald-400" /> Hablar 1 a 1 por WhatsApp
-                    </a>
-                  )}
+                    <option value="Indumentaria">Indumentaria</option>
+                    <option value="Gastronomía">Gastronomía</option>
+                    <option value="Otro">Otro comercio</option>
+                  </select>
                 </div>
               </div>
-            )}
+
+              <div>
+                <label className="block font-bold text-zinc-400 mb-1">¿En qué te podemos ayudar?</label>
+                <textarea
+                  rows={3}
+                  placeholder="Contanos cuántas sucursales tenés, si querés el 50% OFF o qué necesitás ordenar..."
+                  value={mensajeContacto}
+                  onChange={(e) => setMensajeContacto(e.target.value)}
+                  className="w-full bg-[#121212] border border-zinc-700 rounded-xl p-3.5 text-white focus:outline-none focus:border-[#FF4500]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                {enviadoContacto ? (
+                  <span className="text-emerald-400 font-bold">
+                    ✓ ¡Listo! Se abrió tu canal de contacto con el mensaje preparado.
+                  </span>
+                ) : (
+                  <span className="text-zinc-400">
+                    Respuesta directa y acompañamiento 1 a 1.
+                  </span>
+                )}
+
+                <button
+                  type="submit"
+                  className="px-6 py-3 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black uppercase tracking-wider cursor-pointer inline-flex items-center gap-2 transition-colors"
+                >
+                  Enviar consulta <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </form>
           </div>
         </section>
       </main>
