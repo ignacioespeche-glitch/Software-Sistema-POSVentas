@@ -46,7 +46,7 @@ const EQUIPO_GEMI = [
     iniciales: 'IG'
   },
   {
-    nombre: 'Juan Manuel',
+    nombre: 'Juan Martin',
     rol: 'Operaciones, Implementación & Rubros',
     bio: 'Acompañamiento 1 a 1, puesta a punto de locales, migración de datos y adaptación operativa.',
     iniciales: 'JM'
@@ -1045,7 +1045,7 @@ export const LandingView = () => {
                 Conocé a nosotros 3
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400">
-                Ignacio, Juan Manuel y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
+                Ignacio, Juan Martin y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
 
