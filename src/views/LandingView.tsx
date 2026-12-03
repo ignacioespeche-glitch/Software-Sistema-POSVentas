@@ -77,7 +77,8 @@ const PLANES = [
   {
     id: 'base',
     nombre: 'Plan Base',
-    precioMensual: 55000,
+    precioRealMensual: 55000,
+    precioTachado: 110000, // Doble del valor real para que el 50% OFF dé $55.000
     instalacion: 40000,
     primerMes: 90000,
     subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
@@ -93,7 +94,8 @@ const PLANES = [
   {
     id: 'pro',
     nombre: 'Plan Premium + IA',
-    precioMensual: 110000,
+    precioRealMensual: 110000,
+    precioTachado: 220000, // Doble del valor real para que el 50% OFF dé $110.000
     instalacion: 55000,
     primerMes: 165000,
     subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
@@ -109,7 +111,8 @@ const PLANES = [
   {
     id: 'multisucursal',
     nombre: 'Plan Multisucursal',
-    precioMensual: 170000,
+    precioRealMensual: 170000,
+    precioTachado: 340000, // Doble del valor real para que el 50% OFF dé $170.000
     instalacion: 70000,
     primerMes: 240000,
     subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
@@ -1029,7 +1032,10 @@ export const LandingView = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {PLANES.map((plan) => {
-                const precioPromoMensual = Math.round(plan.precioMensual * 0.5);
+                const precioFinalMostrado = MOSTRAR_DESCUENTO_50
+                  ? Math.round(plan.precioTachado * 0.5)
+                  : plan.precioRealMensual;
+
                 return (
                   <div
                     key={plan.id}
@@ -1052,26 +1058,19 @@ export const LandingView = () => {
                       </div>
 
                       <div className="space-y-1">
-                        {MOSTRAR_DESCUENTO_50 ? (
-                          <>
-                            <span className={`text-xs font-mono line-through ${textMuted} block`}>
-                              ${plan.precioMensual.toLocaleString('es-AR')}/mes
-                            </span>
-                            <div className="flex items-baseline gap-1.5">
-                              <span className={`text-3xl font-black ${textTitle} font-mono`}>
-                                ${precioPromoMensual.toLocaleString('es-AR')}
-                              </span>
-                              <span className={`text-xs ${textMuted}`}>/mes promo</span>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="flex items-baseline gap-1.5">
-                            <span className={`text-3xl font-black ${textTitle} font-mono`}>
-                              ${plan.precioMensual.toLocaleString('es-AR')}
-                            </span>
-                            <span className={`text-xs ${textMuted}`}>/mes</span>
-                          </div>
+                        {MOSTRAR_DESCUENTO_50 && (
+                          <span className={`text-xs font-mono line-through ${textMuted} block`}>
+                            ${plan.precioTachado.toLocaleString('es-AR')}/mes
+                          </span>
                         )}
+                        <div className="flex items-baseline gap-1.5">
+                          <span className={`text-3xl font-black ${textTitle} font-mono`}>
+                            ${precioFinalMostrado.toLocaleString('es-AR')}
+                          </span>
+                          <span className={`text-xs ${textMuted}`}>
+                            {MOSTRAR_DESCUENTO_50 ? '/mes promo' : '/mes'}
+                          </span>
+                        </div>
 
                         <div className={`${bgInner} border rounded-xl p-2.5 mt-2 space-y-0.5 text-[11px]`}>
                           <p className={textMuted}>
