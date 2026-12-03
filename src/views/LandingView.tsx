@@ -21,8 +21,8 @@ import {
   FileSpreadsheet,
   Globe,
   Mail,
-  Instagram,
-  Facebook,
+  Share2,
+  ExternalLink,
   Flame,
   Users,
   Rocket
@@ -37,25 +37,25 @@ const INSTAGRAM_URL: string = 'https://instagram.com';
 const FACEBOOK_URL: string = 'https://facebook.com';
 const MOSTRAR_DESCUENTO_50: boolean = true;
 
-// Completá los nombres, roles y bio breve de los 3 fundadores / equipo
+// Los 3 integrantes detrás de GEMI
 const EQUIPO_GEMI = [
   {
-    nombre: 'Ignacio Espeche',
+    nombre: 'Ignacio',
     rol: 'Producto, Tecnología & GEMI AI',
     bio: 'Arquitectura del sistema, POS, automatizaciones, IA y experiencia de uso en el local.',
-    iniciales: 'IE'
+    iniciales: 'IG'
   },
   {
-    nombre: 'Integrante #2',
+    nombre: 'Juan Manuel',
     rol: 'Operaciones, Implementación & Rubros',
     bio: 'Acompañamiento 1 a 1, puesta a punto de locales, migración de datos y adaptación operativa.',
-    iniciales: 'G2'
+    iniciales: 'JM'
   },
   {
-    nombre: 'Integrante #3',
+    nombre: 'Giuliano',
     rol: 'Customer Success, Comercial & Crecimiento',
     bio: 'Soporte cercano a cada comercio, onboarding de equipos y expansión de marcas y sucursales.',
-    iniciales: 'G3'
+    iniciales: 'GI'
   }
 ];
 
@@ -232,9 +232,7 @@ export const LandingView = () => {
 
   return (
     <div className="min-h-screen bg-[#121212] text-zinc-100 flex flex-col justify-between selection:bg-[#FF4500] selection:text-white">
-      {/* ================================================================= */}
-      {/* BANNER PROMO 50% OFF                                              */}
-      {/* ================================================================= */}
+      {/* BANNER PROMO 50% OFF */}
       {MOSTRAR_DESCUENTO_50 && (
         <div className="bg-[#FF4500] text-white text-xs py-2 px-4 text-center font-bold flex items-center justify-center gap-2 flex-wrap">
           <Flame className="w-4 h-4 shrink-0" />
@@ -247,9 +245,7 @@ export const LandingView = () => {
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* NAVBAR COMERCIAL                                                  */}
-      {/* ================================================================= */}
+      {/* NAVBAR COMERCIAL */}
       <header className="sticky top-0 z-40 bg-[#121212]/90 backdrop-blur-md border-b border-zinc-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link
@@ -300,9 +296,7 @@ export const LandingView = () => {
       </header>
 
       <main className="flex-1">
-        {/* ================================================================= */}
-        {/* HERO SECTION INTERACTIVO                                          */}
-        {/* ================================================================= */}
+        {/* HERO SECTION INTERACTIVO */}
         <section className="relative overflow-hidden pt-12 pb-16 md:pt-16 md:pb-24 px-4 sm:px-6 border-b border-zinc-800/80">
           <div className="absolute -top-24 right-1/4 w-96 h-96 bg-[#FF4500]/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -532,9 +526,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* MARCAS ALIADAS                                                    */}
-        {/* ================================================================= */}
+        {/* MARCAS ALIADAS */}
         <section className="py-10 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
           <div className="max-w-7xl mx-auto space-y-5 text-center">
             <p className="text-[11px] uppercase tracking-widest font-black text-zinc-400">
@@ -558,9 +550,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* SECCIÓN EXTRA: CÓMO ARRANCÁS EN 3 PASOS                          */}
-        {/* ================================================================= */}
+        {/* CÓMO ARRANCÁS EN 3 PASOS */}
         <section id="como-arrancas" className="py-14 px-4 sm:px-6 border-b border-zinc-800/80">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -609,9 +599,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* EXPLORADOR INTERACTIVO POR PESTAÑAS                               */}
-        {/* ================================================================= */}
+        {/* EXPLORADOR INTERACTIVO POR PESTAÑAS */}
         <section id="interactivo" className="py-16 md:py-24 px-4 sm:px-6">
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -902,9 +890,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* APARTADO DE PLANES CON PROMO 50% OFF                              */}
-        {/* ================================================================= */}
+        {/* APARTADO DE PLANES CON PROMO 50% OFF */}
         <section id="planes" className="py-16 md:py-24 px-4 sm:px-6 bg-[#181818] border-y border-zinc-800/80">
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-3">
@@ -989,9 +975,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* ACOMPAÑAMIENTO 1 A 1 + CONOCÉ A NOSOTROS 3                        */}
-        {/* ================================================================= */}
+        {/* ACOMPAÑAMIENTO 1 A 1 */}
         <section id="acompanamiento" className="py-16 px-4 sm:px-6 border-b border-zinc-800/80">
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
@@ -1050,7 +1034,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* SECCIÓN: CONOCÉ A NOSOTROS 3 */}
+        {/* CONOCÉ A NOSOTROS 3 */}
         <section id="nosotros" className="py-16 md:py-20 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -1061,7 +1045,7 @@ export const LandingView = () => {
                 Conocé a nosotros 3
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400">
-                Un equipo cercano que construye GEMI desde la operación real del comercio y acompaña de cerca a cada local.
+                Ignacio, Juan Manuel y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
 
@@ -1087,9 +1071,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* TABLA COMPARATIVA: GEMI VS SISTEMAS TRADICIONALES                 */}
-        {/* ================================================================= */}
+        {/* TABLA COMPARATIVA */}
         <section id="comparativa" className="py-16 md:py-24 px-4 sm:px-6">
           <div className="max-w-4xl mx-auto space-y-8">
             <div className="text-center space-y-2">
@@ -1139,9 +1121,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* PREGUNTAS FRECUENTES                                              */}
-        {/* ================================================================= */}
+        {/* PREGUNTAS FRECUENTES */}
         <section className="py-12 px-4 sm:px-6 bg-[#181818] border-t border-zinc-800/80">
           <div className="max-w-3xl mx-auto space-y-6">
             <h2 className="text-xl sm:text-2xl font-black text-white text-center">
@@ -1180,9 +1160,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* ================================================================= */}
-        {/* SECCIÓN CONTACTANOS (MAIL, WHATSAPP, INSTAGRAM, FACEBOOK)         */}
-        {/* ================================================================= */}
+        {/* CONTACTANOS */}
         <section id="contacto" className="py-16 px-4 sm:px-6 border-t border-zinc-800 bg-[#121212]">
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-5">
@@ -1231,9 +1209,11 @@ export const LandingView = () => {
                   rel="noreferrer"
                   className="bg-[#1E1E1E] border border-zinc-800 hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
                 >
-                  <Instagram className="w-5 h-5 text-pink-400 shrink-0" />
+                  <Share2 className="w-5 h-5 text-pink-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-black text-white">Instagram</p>
+                    <p className="font-black text-white flex items-center gap-1">
+                      Instagram <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    </p>
                     <p className="text-[11px] text-zinc-400 truncate">@gemisoftware</p>
                   </div>
                 </a>
@@ -1244,9 +1224,11 @@ export const LandingView = () => {
                   rel="noreferrer"
                   className="bg-[#1E1E1E] border border-zinc-800 hover:border-sky-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
                 >
-                  <Facebook className="w-5 h-5 text-sky-400 shrink-0" />
+                  <Globe className="w-5 h-5 text-sky-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-black text-white">Facebook</p>
+                    <p className="font-black text-white flex items-center gap-1">
+                      Facebook <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    </p>
                     <p className="text-[11px] text-zinc-400 truncate">GEMI Software</p>
                   </div>
                 </a>
@@ -1320,9 +1302,7 @@ export const LandingView = () => {
         </section>
       </main>
 
-      {/* ================================================================= */}
-      {/* FOOTER                                                            */}
-      {/* ================================================================= */}
+      {/* FOOTER */}
       <footer className="border-t border-zinc-800 bg-[#121212] py-8 px-4 sm:px-6 text-xs text-zinc-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
