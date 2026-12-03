@@ -25,7 +25,9 @@ import {
   ExternalLink,
   Flame,
   Users,
-  Rocket
+  Rocket,
+  WifiOff,
+  RefreshCw
 } from 'lucide-react';
 
 // =========================================================================
@@ -46,7 +48,7 @@ const EQUIPO_GEMI = [
     iniciales: 'IG'
   },
   {
-    nombre: 'Juan Martin',
+    nombre: 'Juan Manuel',
     rol: 'Operaciones, Implementación & Rubros',
     bio: 'Acompañamiento 1 a 1, puesta a punto de locales, migración de datos y adaptación operativa.',
     iniciales: 'JM'
@@ -62,7 +64,7 @@ const EQUIPO_GEMI = [
 // Agregá o editá acá las marcas amigas que trabajan con GEMI
 const MARCAS_ALIADAS = [
   { nombre: 'ASPEN CLOTHING', rubro: 'Streetwear & Indumentaria', activa: true },
-  { nombre: 'SOUTH COL', rubro: 'Indumentaria Urbana', activa: true },
+  { nombre: 'SOUTH COL', rubro: 'Indumentaria Deportiva', activa: true },
   { nombre: 'TU MARCA ACÁ', rubro: 'Indumentaria o Gastronomía', activa: false },
   { nombre: 'MARCA ALIADA', rubro: 'Comercio & Sucursales', activa: false },
   { nombre: 'TIENDA AMIGA', rubro: 'Comercio Minorista', activa: false },
@@ -129,7 +131,7 @@ const ITEMS_DEMO_POR_RUBRO = {
 
 const FAQS = [
   {
-    pregunta: '¿En qué se diferencia GEMI de otros sistemas tradicionales como Dux o Fudo?',
+    pregunta: '¿En qué se diferencia GEMI de otros sistemas tradicionales?',
     respuesta:
       'Los sistemas tradicionales suelen enfocarse solo en cobrar o llevar un stock básico, dejándote solo frente a menús complejos o tickets lentos. GEMI reúne en un mismo lugar el Punto de Venta, control de stock y sucursales, facturación ARCA, calendario operativo, inteligencia artificial propia (GEMI AI) y un acompañamiento humano 1 a 1 para configurar y hacer crecer tu negocio.'
   },
@@ -165,7 +167,7 @@ export const LandingView = () => {
   });
   const [ventaSimuladaOk, setVentaSimuladaOk] = useState(false);
 
-  const [tabActiva, setTabActiva] = useState<'pos' | 'ai' | 'control' | 'multi' | 'agenda'>('pos');
+  const [tabActiva, setTabActiva] = useState<'pos' | 'control' | 'multi' | 'agenda'>('pos');
   const [descuentoDemoIA, setDescuentoDemoIA] = useState<number>(20);
   const [faqAbierta, setFaqAbierta] = useState<number | null>(0);
 
@@ -232,21 +234,25 @@ export const LandingView = () => {
 
   return (
     <div className="min-h-screen bg-[#121212] text-zinc-100 flex flex-col justify-between selection:bg-[#FF4500] selection:text-white">
-      {/* BANNER PROMO 50% OFF */}
+      {/* BANNER PROMO 50% OFF FIJO ARRIBA AL SCROLLEAR */}
       {MOSTRAR_DESCUENTO_50 && (
-        <div className="bg-[#FF4500] text-white text-xs py-2 px-4 text-center font-bold flex items-center justify-center gap-2 flex-wrap">
-          <Flame className="w-4 h-4 shrink-0" />
-          <span>
+        <div className="sticky top-0 z-50 h-[34px] bg-[#FF4500] text-white text-[11px] sm:text-xs px-3 flex items-center justify-center gap-2 font-bold shadow-md">
+          <Flame className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
             PROMO APERTURA: <strong>50% OFF</strong> en tu arranque con GEMI + acompañamiento 1 a 1 incluido.
           </span>
-          <a href="#planes" className="underline font-black hover:opacity-90">
+          <a href="#planes" className="underline font-black hover:opacity-90 shrink-0">
             Ver planes
           </a>
         </div>
       )}
 
       {/* NAVBAR COMERCIAL */}
-      <header className="sticky top-0 z-40 bg-[#121212]/90 backdrop-blur-md border-b border-zinc-800/80">
+      <header
+        className={`sticky ${
+          MOSTRAR_DESCUENTO_50 ? 'top-[34px]' : 'top-0'
+        } z-40 bg-[#121212]/95 backdrop-blur-md border-b border-zinc-800/80`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link
             to="/"
@@ -260,12 +266,18 @@ export const LandingView = () => {
             />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-6 text-xs font-bold text-zinc-400">
+          <nav className="hidden lg:flex items-center gap-5 text-xs font-bold text-zinc-400">
             <a href="#interactivo" className="hover:text-white transition-colors">
               Probalo en Vivo
             </a>
-            <a href="#como-arrancas" className="hover:text-white transition-colors">
-              Cómo Arrancás
+            <a href="#gemi-ai" className="hover:text-white transition-colors">
+              GEMI AI
+            </a>
+            <a href="#modo-offline" className="hover:text-white transition-colors">
+              Modo Offline
+            </a>
+            <a href="#acompanamiento" className="hover:text-white transition-colors">
+              1 a 1
             </a>
             <a href="#planes" className="hover:text-white transition-colors">
               Planes (50% OFF)
@@ -352,7 +364,7 @@ export const LandingView = () => {
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Configuración guiada 1 a 1
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Funciona incluso sin internet
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Modo Offline sin cortes
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Indumentaria y Gastronomía
@@ -550,6 +562,134 @@ export const LandingView = () => {
           </div>
         </section>
 
+        {/* SECCIÓN INDEPENDIENTE: GEMI AI */}
+        <section id="gemi-ai" className="py-16 md:py-20 px-4 sm:px-6 border-b border-zinc-800/80">
+          <div className="max-w-6xl mx-auto bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 md:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-[#FF4500]">
+                <Sparkles className="w-4 h-4" /> Exclusivo de GEMI
+              </div>
+              <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                GEMI AI: Tu inteligencia artificial comercial personalizada
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                A diferencia de los sistemas tradicionales que solo muestran números fríos, GEMI AI analiza tu inventario, detecta productos sin rotación y te arma promociones rentables, textos para redes y piezas gráficas listas para descargar.
+              </p>
+              <ul className="space-y-2.5 text-xs text-zinc-200">
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Radar automático de oportunidades sobre tu stock real.
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Escudo de margen: calcula descuentos sin que pierdas ganancia.
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Flyers y textos con el logo y colores de tu marca en 1 clic.
+                </li>
+              </ul>
+            </div>
+
+            <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-4 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-white">Probá el Simulador de Margen GEMI AI</span>
+                <span className="font-mono font-black text-base text-[#FF4500]">{descuentoDemoIA}% OFF</span>
+              </div>
+
+              <input
+                type="range"
+                min={5}
+                max={55}
+                step={5}
+                value={descuentoDemoIA}
+                onChange={(e) => setDescuentoDemoIA(Number(e.target.value))}
+                className="w-full accent-[#FF4500] cursor-pointer"
+              />
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="bg-[#1E1E1E] p-3 rounded-xl">
+                  <span className="text-zinc-500 block text-[10px]">Precio Lista</span>
+                  <span className="font-mono font-bold text-white">$68.000</span>
+                </div>
+                <div className="bg-[#1E1E1E] p-3 rounded-xl">
+                  <span className="text-zinc-500 block text-[10px]">Precio Promo</span>
+                  <span className="font-mono font-bold text-[#FF4500]">
+                    ${Math.round(precioPromoDemo).toLocaleString('es-AR')}
+                  </span>
+                </div>
+                <div className="bg-[#1E1E1E] p-3 rounded-xl">
+                  <span className="text-zinc-500 block text-[10px]">Tu Margen</span>
+                  <span className={`font-mono font-black ${margenDemo >= 25 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {margenDemo}%
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className={`p-3 rounded-xl border text-[11px] ${
+                  margenDemo >= 25
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                }`}
+              >
+                {margenDemo >= 25
+                  ? '✓ Descuento seguro: mantiene tu margen mínimo saludable.'
+                  : '⚠ Alerta GEMI AI: este descuento perfora tu piso de rentabilidad del 25%.'}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SECCIÓN INDEPENDIENTE: MODO OFFLINE */}
+        <section id="modo-offline" className="py-16 md:py-20 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7 space-y-4">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-400">
+                <WifiOff className="w-4 h-4" /> Continuidad operativa sin cortes
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                Modo Offline: si se corta internet, tu mostrador no frena.
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                En plena hora pico o en un fin de semana fuerte, un corte de red no puede frenar tu caja. GEMI guarda las ventas en el dispositivo y las sincroniza de forma ordenada cuando vuelve la conexión.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-4 space-y-1">
+                  <p className="font-black text-white flex items-center gap-1.5">
+                    <WifiOff className="w-4 h-4 text-[#FF4500]" /> Ventas sin interrupciones
+                  </p>
+                  <p className="text-zinc-400">
+                    Registrá operaciones en caja y mantené el ritmo de atención aunque caiga la red.
+                  </p>
+                </div>
+                <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-4 space-y-1">
+                  <p className="font-black text-white flex items-center gap-1.5">
+                    <RefreshCw className="w-4 h-4 text-emerald-400" /> Sincronización automática
+                  </p>
+                  <p className="text-zinc-400">
+                    Al recuperar internet, los registros pendientes se actualizan sin perder datos.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 space-y-3 text-xs">
+              <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                <span className="font-black text-white uppercase tracking-wider">Estado del Mostrador</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold text-[10px]">
+                  Respaldo Activo
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#121212] border border-zinc-800 space-y-1">
+                <p className="font-bold text-white">1. Venta cobrada sin señal</p>
+                <p className="text-zinc-400">Se guarda localmente al instante para no demorar al cliente.</p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#121212] border border-zinc-800 space-y-1">
+                <p className="font-bold text-white">2. Vuelve la conexión</p>
+                <p className="text-zinc-400">El sistema sincroniza la información automáticamente.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* CÓMO ARRANCÁS EN 3 PASOS */}
         <section id="como-arrancas" className="py-14 px-4 sm:px-6 border-b border-zinc-800/80">
           <div className="max-w-6xl mx-auto space-y-8">
@@ -599,7 +739,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* EXPLORADOR INTERACTIVO POR PESTAÑAS */}
+        {/* EXPLORADOR INTERACTIVO DE MÓDULOS */}
         <section id="interactivo" className="py-16 md:py-24 px-4 sm:px-6">
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -617,7 +757,6 @@ export const LandingView = () => {
             <div className="flex flex-wrap justify-center gap-2">
               {[
                 { id: 'pos', label: 'Punto de Venta & Stock', icon: Boxes },
-                { id: 'ai', label: 'GEMI AI (Marketing)', icon: Sparkles },
                 { id: 'control', label: 'Caja, ARCA & Permisos', icon: Lock },
                 { id: 'multi', label: 'Multisucursal & Tienda Web', icon: Store },
                 { id: 'agenda', label: 'Calendario & Tareas', icon: Calendar },
@@ -660,7 +799,7 @@ export const LandingView = () => {
                         <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Gestión integrada de señas, reservas, cambios y turnos de caja.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Modo Offline automático: seguís cobrando aunque se corte internet.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Comprobante digital listo para compartir por WhatsApp.
                       </li>
                     </ul>
                   </div>
@@ -693,81 +832,6 @@ export const LandingView = () => {
                 </div>
               )}
 
-              {tabActiva === 'ai' && (
-                <div id="gemi-ai" className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-                  <div className="space-y-4">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-[#FF4500]">
-                      <Sparkles className="w-4 h-4" /> Exclusivo de GEMI
-                    </div>
-                    <h3 className="text-2xl font-black text-white">
-                      GEMI AI: Tu inteligencia artificial comercial personalizada
-                    </h3>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      A diferencia de otros sistemas que solo muestran números fríos, GEMI AI analiza tu inventario, detecta productos sin rotación y te arma promociones rentables, textos para redes y piezas gráficas listas para descargar.
-                    </p>
-                    <ul className="space-y-2.5 text-xs text-zinc-200">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Radar automático de oportunidades sobre tu stock real.
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Escudo de margen: calcula descuentos sin que pierdas ganancia.
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Flyers y textos con el logo y colores de tu marca en 1 clic.
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-4 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-white">Probá el Simulador de Margen GEMI AI</span>
-                      <span className="font-mono font-black text-base text-[#FF4500]">{descuentoDemoIA}% OFF</span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min={5}
-                      max={55}
-                      step={5}
-                      value={descuentoDemoIA}
-                      onChange={(e) => setDescuentoDemoIA(Number(e.target.value))}
-                      className="w-full accent-[#FF4500] cursor-pointer"
-                    />
-
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="bg-[#1E1E1E] p-3 rounded-xl">
-                        <span className="text-zinc-500 block text-[10px]">Precio Lista</span>
-                        <span className="font-mono font-bold text-white">$68.000</span>
-                      </div>
-                      <div className="bg-[#1E1E1E] p-3 rounded-xl">
-                        <span className="text-zinc-500 block text-[10px]">Precio Promo</span>
-                        <span className="font-mono font-bold text-[#FF4500]">
-                          ${Math.round(precioPromoDemo).toLocaleString('es-AR')}
-                        </span>
-                      </div>
-                      <div className="bg-[#1E1E1E] p-3 rounded-xl">
-                        <span className="text-zinc-500 block text-[10px]">Tu Margen</span>
-                        <span className={`font-mono font-black ${margenDemo >= 25 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {margenDemo}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      className={`p-3 rounded-xl border text-[11px] ${
-                        margenDemo >= 25
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                      }`}
-                    >
-                      {margenDemo >= 25
-                        ? '✓ Descuento seguro: mantiene tu margen mínimo saludable.'
-                        : '⚠ Alerta GEMI AI: este descuento perfora tu piso de rentabilidad del 25%.'}
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {tabActiva === 'control' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
@@ -779,7 +843,7 @@ export const LandingView = () => {
                     </p>
                     <ul className="space-y-2.5 text-xs text-zinc-200">
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Facturación Electrónica ARCA (AFIP) integrada con CAE y QR.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Facturación Electrónica ARCA integrada con CAE y QR.
                       </li>
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Arqueo de caja ciego al cerrar cada turno.
@@ -1045,7 +1109,7 @@ export const LandingView = () => {
                 Conocé a nosotros 3
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400">
-                Ignacio, Juan Martin y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
+                Ignacio, Juan Manuel y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
 
@@ -1076,7 +1140,7 @@ export const LandingView = () => {
           <div className="max-w-4xl mx-auto space-y-8">
             <div className="text-center space-y-2">
               <h2 className="text-2xl sm:text-3xl font-black text-white">
-                ¿Por qué elegir GEMI frente a un sistema tradicional?
+                ¿Por qué elegir GEMI frente a los sistemas tradicionales?
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400">
                 Compará lo que obtenés en un solo lugar sin pagar módulos extra ni sufrir soporte lento.
@@ -1093,9 +1157,9 @@ export const LandingView = () => {
               {[
                 { feat: 'Punto de Venta + Control de Stock, Sucursales y Excel', trad: true, gemi: true },
                 { feat: 'Facturación Electrónica ARCA + Tickets WhatsApp', trad: true, gemi: true },
+                { feat: 'Modo Offline con respaldo y sincronización', trad: false, gemi: true },
                 { feat: 'Calendario Operativo, Tareas del Equipo y Rubros', trad: false, gemi: true },
                 { feat: 'Inteligencia Artificial propia (GEMI AI) para campañas', trad: false, gemi: true },
-                { feat: 'Escudo de margen antes de lanzar descuentos', trad: false, gemi: true },
                 { feat: 'Acompañamiento humano 1 a 1 en configuración', trad: false, gemi: true },
               ].map((row, idx) => (
                 <div
