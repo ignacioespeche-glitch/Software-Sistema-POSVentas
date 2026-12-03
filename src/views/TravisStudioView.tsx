@@ -26,11 +26,53 @@ import {
   Upload,
   Lock,
   ArrowUpRight,
-  X
+  X,
+  Clock,
+  Send,
+  UserCheck,
+  MessageCircle,
+  BarChart3
 } from 'lucide-react';
 
+interface RecomendacionMapaCalor {
+  id: string;
+  diaNombre: string;
+  franjaHoraria: string;
+  ventasPromedio: number;
+  categoria: 'stock_orden' | 'promocion' | 'equipo_admin';
+  categoriaLabel: string;
+  prioridad: 'baja' | 'media' | 'alta';
+  tituloTarea: string;
+  detalleTarea: string;
+}
+
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+const FRANJAS_OPERATIVAS = [
+  { inicio: 9, fin: 12, label: '09:00 a 12:00 hs (Mañana)' },
+  { inicio: 12, fin: 15, label: '12:00 a 15:00 hs (Mediodía)' },
+  { inicio: 15, fin: 18, label: '15:00 a 18:00 hs (Tarde)' },
+  { inicio: 18, fin: 21, label: '18:00 a 21:00 hs (Cierre / Noche)' }
+];
+
+const obtenerFechaOffset = (diasExtra: number) => {
+  const fecha = new Date();
+  fecha.setDate(fecha.getDate() + diasExtra);
+  const year = fecha.getFullYear();
+  const month = String(fecha.getMonth() + 1).padStart(2, '0');
+  const day = String(fecha.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const normalizarTelefonoAR = (tel: string) => {
+  const digitos = tel.replace(/\D/g, '');
+  if (!digitos) return '';
+  if (digitos.startsWith('54')) return digitos;
+  return `549${digitos.replace(/^0+/, '')}`;
+};
+
 export const TravisStudioView = () => {
-  const { perfil, empresa } = useAuth();
+  const { perfil, empresa, sucursalActiva } = useAuth();
 
   // Verifica si la empresa tiene GEMI AI habilitado (Plan Pro o Multisucursal)
   const tieneAccesoIA =
@@ -50,6 +92,20 @@ export const TravisStudioView = () => {
   const [oportunidades, setOportunidades] = useState<OportunidadCampana[]>([]);
   const [campanas, setCampanas] = useState<any[]>([]);
   const [brandKit, setBrandKit] = useState<BrandKit | null>(null);
+
+  // Recomendaciones del Mapa de Calor -> Tareas del Equipo
+  const [recomendacionesHorario, setRecomendacionesHorario] = useState<RecomendacionMapaCalor[]>([]);
+  const [equipoTurno, setEquipoTurno] = useState<any[]>([]);
+  const [modalAsignarRec, setModalAsignarRec] = useState<RecomendacionMapaCalor | null>(null);
+  const [empleadoSeleccionadoId, setEmpleadoSeleccionadoId] = useState<string>('');
+  const [fechaTareaSugerida, setFechaTareaSugerida] = useState<string>(() => obtenerFechaOffset(0));
+  const [prioridadTareaSugerida, setPrioridadTareaSugerida] = useState<'baja' | 'media' | 'alta'>('media');
+  const [enviandoTareaIA, setEnviandoTareaIA] = useState(false);
+  const [tareaEnviadaConfirmacion, setTareaEnviadaConfirmacion] = useState<{
+    titulo: string;
+    empleadoNombre: string;
+    telefono: string | null;
+  } | null>(null);
 
   // Creación manual
   const [catalogoProductos, setCatalogoProductos] = useState<any[]>([]);
@@ -71,6 +127,126 @@ export const TravisStudioView = () => {
   const [subtituloBanner, setSubtituloBanner] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const generarRecomendacionesDesdeMapaCalor = async (empresaId: string) => {
+    const hace30Dias = new Date();
+    hace30Dias.setDate(hace30Dias.getDate() - 30);
+
+    let queryVentas = supabase
+      .from('ventas')
+      .select('created_at, total_final')
+      .eq('empresa_id', empresaId)
+      .eq('estado', 'completada')
+      .gte('created_at', hace30Dias.toISOString());
+
+    if (sucursalActiva?.id) {
+      queryVentas = queryVentas.eq('sucursal_id', sucursalActiva.id);
+    }
+
+    const [{ data: ventasData }, { data: personalData }] = await Promise.all([
+      queryVentas,
+      supabase
+        .from('perfiles')
+        .select('id, nombre, apellido, rol, telefono_whatsapp')
+        .eq('empresa_id', empresaId)
+        .eq('activo', true)
+    ]);
+
+    if (personalData) {
+      setEquipoTurno(personalData);
+    }
+
+    const rubroLocal = ((empresa as any)?.rubro_categoria || 'indumentaria').toLowerCase();
+    const esGastro = rubroLocal === 'gastronomia';
+
+    // Matriz [diaSemana 1..6][franjaIndex 0..3]
+    const conteo: Record<string, number> = {};
+    const diasActivos = new Set<number>();
+
+    for (const v of ventasData || []) {
+      const f = new Date(v.created_at);
+      const dia = f.getDay();
+      if (dia === 0) continue; // Excluir domingo por defecto salvo alta actividad
+      const hora = f.getHours();
+      const idxFranja = FRANJAS_OPERATIVAS.findIndex((fr) => hora >= fr.inicio && hora < fr.fin);
+      if (idxFranja >= 0) {
+        diasActivos.add(dia);
+        const key = `${dia}-${idxFranja}`;
+        conteo[key] = (conteo[key] || 0) + 1;
+      }
+    }
+
+    const diasEvaluar = diasActivos.size > 0 ? Array.from(diasActivos) : [1, 2, 3, 4, 5, 6];
+    const slots: { dia: number; franjaIdx: number; ventas: number }[] = [];
+
+    for (const dia of diasEvaluar) {
+      FRANJAS_OPERATIVAS.forEach((_, franjaIdx) => {
+        slots.push({
+          dia,
+          franjaIdx,
+          ventas: conteo[`${dia}-${franjaIdx}`] || 0
+        });
+      });
+    }
+
+    slots.sort((a, b) => a.ventas - b.ventas);
+    const peoresSlots = slots.slice(0, 3);
+
+    const sugerencias: RecomendacionMapaCalor[] = peoresSlots.map((slot, index) => {
+      const diaNombre = DIAS_SEMANA[slot.dia];
+      const franja = FRANJAS_OPERATIVAS[slot.franjaIdx];
+
+      if (index === 0) {
+        return {
+          id: `mc-${slot.dia}-${slot.franjaIdx}`,
+          diaNombre,
+          franjaHoraria: franja.label,
+          ventasPromedio: slot.ventas,
+          categoria: 'stock_orden',
+          categoriaLabel: 'Stock & Exhibición',
+          prioridad: 'alta',
+          tituloTarea: esGastro
+            ? `Reposición de insumos y mise en place (${diaNombre} ${franja.inicio}:00-${franja.fin}:00)`
+            : `Reposición de talles faltantes y orden de percheros (${diaNombre} ${franja.inicio}:00-${franja.fin}:00)`,
+          detalleTarea: esGastro
+            ? `El mapa de calor muestra baja demanda los ${diaNombre} de ${franja.label} (${slot.ventas} ventas en 30d). Aprovechar el turno para controlar vencimientos, reponer heladeras/insumos y dejar lista la producción para el pico siguiente.`
+            : `El mapa de calor detectó baja actividad los ${diaNombre} de ${franja.label} (${slot.ventas} ventas en 30d). Aprovechar este bloque para reponer curvas de talles desde depósito, revisar etiquetas y ordenar percheros principales.`
+        };
+      }
+
+      if (index === 1) {
+        return {
+          id: `mc-${slot.dia}-${slot.franjaIdx}`,
+          diaNombre,
+          franjaHoraria: franja.label,
+          ventasPromedio: slot.ventas,
+          categoria: 'promocion',
+          categoriaLabel: 'Activar Tráfico',
+          prioridad: 'media',
+          tituloTarea: esGastro
+            ? `Publicar combo / promo relámpago de franja (${diaNombre} ${franja.inicio}:00-${franja.fin}:00)`
+            : `Subir historias de prendas clave y contactar reservas (${diaNombre} ${franja.inicio}:00-${franja.fin}:00)`,
+          detalleTarea: esGastro
+            ? `Franja floja detectada los ${diaNombre} de ${franja.label}. Publicar en historias/estados un combo de cafetería o menú de franja horaria para atraer clientes antes del horario fuerte.`
+            : `Franja floja detectada los ${diaNombre} de ${franja.label}. Sacar fotos/videos cortos de los ingresos nuevos para Instagram/WhatsApp y escribir a clientes con señas o consultas pendientes.`
+        };
+      }
+
+      return {
+        id: `mc-${slot.dia}-${slot.franjaIdx}`,
+        diaNombre,
+        franjaHoraria: franja.label,
+        ventasPromedio: slot.ventas,
+        categoria: 'equipo_admin',
+        categoriaLabel: 'Control & Equipo',
+        prioridad: 'baja',
+        tituloTarea: `Control rápido de stock físico y repaso de capacitación (${diaNombre} ${franja.inicio}:00-${franja.fin}:00)`,
+        detalleTarea: `Horario tranquilo según el mapa de calor (${diaNombre} ${franja.label}). Realizar conteo selectivo de 10 artículos de alta rotación en el sistema y repasar un módulo breve en Cursos.`
+      };
+    });
+
+    setRecomendacionesHorario(sugerencias);
+  };
+
   const cargarTodo = async () => {
     if (!empresa?.id || !tieneAccesoIA) {
       setCargando(false);
@@ -82,6 +258,7 @@ export const TravisStudioView = () => {
         travisService.obtenerOportunidades(empresa.id),
         travisService.listarCampanas(empresa.id),
         travisService.obtenerBrandKit(empresa.id),
+        generarRecomendacionesDesdeMapaCalor(empresa.id)
       ]);
       setOportunidades(opps);
       setCampanas(camps);
@@ -95,7 +272,50 @@ export const TravisStudioView = () => {
 
   useEffect(() => {
     cargarTodo();
-  }, [empresa?.id, tieneAccesoIA]);
+  }, [empresa?.id, sucursalActiva?.id, tieneAccesoIA]);
+
+  const abrirModalEnviarATareas = (rec: RecomendacionMapaCalor) => {
+    setModalAsignarRec(rec);
+    setPrioridadTareaSugerida(rec.prioridad);
+    setFechaTareaSugerida(obtenerFechaOffset(0));
+    const primerVendedor = equipoTurno.find((m) => m.id !== perfil?.id) || equipoTurno[0];
+    setEmpleadoSeleccionadoId(primerVendedor?.id || perfil?.id || '');
+  };
+
+  const handleConfirmarEnvioATareas = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalAsignarRec || !empresa?.id || !perfil?.id) return;
+
+    const destinoId = empleadoSeleccionadoId || perfil.id;
+    const miembro = equipoTurno.find((m) => m.id === destinoId);
+
+    setEnviandoTareaIA(true);
+    const { error } = await supabase.from('tareas_equipo').insert({
+      empresa_id: empresa.id,
+      creador_id: perfil.id,
+      responsable_id: destinoId,
+      titulo: modalAsignarRec.tituloTarea,
+      descripcion: `${modalAsignarRec.detalleTarea}\n\n[Sugerido por GEMI AI · Mapa de Calor${
+        sucursalActiva?.nombre ? ` · ${sucursalActiva.nombre}` : ''
+      }]`,
+      prioridad: prioridadTareaSugerida,
+      fecha_limite: fechaTareaSugerida || null,
+      estado: 'pendiente'
+    });
+    setEnviandoTareaIA(false);
+
+    if (error) {
+      alert('No se pudo enviar la tarea: ' + error.message);
+      return;
+    }
+
+    setTareaEnviadaConfirmacion({
+      titulo: modalAsignarRec.tituloTarea,
+      empleadoNombre: miembro ? `${miembro.nombre} ${miembro.apellido || ''}`.trim() : 'el equipo',
+      telefono: miembro?.telefono_whatsapp || null
+    });
+    setModalAsignarRec(null);
+  };
 
   // Pantalla de bloqueo comercial para Plan Base (sin GEMI AI)
   if (!tieneAccesoIA) {
@@ -114,7 +334,7 @@ export const TravisStudioView = () => {
               ¿Querés tener tu inteligencia artificial que te ayude a vender más?
             </h1>
             <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
-              <strong>GEMI AI</strong> analiza tu stock, costos y márgenes reales para armar campañas, textos y piezas listas para publicar sin que pierdas tiempo calculando a mano.
+              <strong>GEMI AI</strong> analiza tu stock, costos, márgenes reales y horarios flojos del mapa de calor para armar campañas y enviar tareas al equipo de turno.
             </p>
           </div>
 
@@ -126,9 +346,9 @@ export const TravisStudioView = () => {
               </p>
             </div>
             <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
-              <p className="font-black text-white">Cuida tus márgenes</p>
+              <p className="font-black text-white">Optimiza horas flojas</p>
               <p className="text-slate-400 leading-relaxed">
-                Simula descuentos sobre tus costos reales para que nunca vendas a pérdida.
+                Lee el mapa de calor y manda tareas concretas al empleado de turno.
               </p>
             </div>
             <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1">
@@ -476,11 +696,11 @@ export const TravisStudioView = () => {
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-sky-400" />
               <h1 className="text-lg md:text-xl font-black tracking-tight text-white">
-                GEMI AI <span className="text-slate-500 font-semibold">| Campaign Studio</span>
+                GEMI AI <span className="text-slate-500 font-semibold">| Copiloto Operativo & Campañas</span>
               </h1>
             </div>
             <p className="text-xs text-slate-400">
-              Tu inteligencia artificial personalizada conectada a tu stock, costos y márgenes reales.
+              Analiza tu mapa de calor horario, optimiza turnos con tareas al equipo y arma campañas sobre márgenes reales.
             </p>
           </div>
         </div>
@@ -506,11 +726,112 @@ export const TravisStudioView = () => {
         </div>
       </div>
 
+      {/* Confirmación de tarea enviada al empleado de turno */}
+      {tareaEnviadaConfirmacion && (
+        <div className="bg-emerald-950/50 border border-emerald-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-xs">
+              <p className="font-black text-emerald-300">
+                ¡Recomendación enviada a Tareas para {tareaEnviadaConfirmacion.empleadoNombre}!
+              </p>
+              <p className="text-slate-300 mt-0.5">
+                Ya figura en su tablero de <strong>Tareas</strong>: "{tareaEnviadaConfirmacion.titulo}".
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {tareaEnviadaConfirmacion.telefono && (
+              <a
+                href={`https://wa.me/${normalizarTelefonoAR(tareaEnviadaConfirmacion.telefono)}?text=${encodeURIComponent(
+                  `Hola ${tareaEnviadaConfirmacion.empleadoNombre}! Te asigné una tarea sugerida por GEMI AI para tu turno:\n\n📌 *${tareaEnviadaConfirmacion.titulo}*\n\nEntrá a la sección Tareas para confirmarla: ${window.location.origin}/tareas`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setTareaEnviadaConfirmacion(null)}
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> Avisar por WhatsApp
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setTareaEnviadaConfirmacion(null)}
+              className="p-1.5 text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ================================================================= */}
-      {/* VISTA 1: DASHBOARD (OPPORTUNITY FINDER + CAMPAÑAS)                */}
+      {/* VISTA 1: DASHBOARD (MAPA DE CALOR + OPORTUNIDADES + CAMPAÑAS)     */}
       {/* ================================================================= */}
       {vista === 'dashboard' && (
         <div className="space-y-8">
+          {/* NUEVO BLOQUE: ACCIONES EN HORARIOS DE BAJA VENTA (MAPA DE CALOR -> TAREAS) */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-sky-400" />
+                <h2 className="text-xs uppercase tracking-wider font-black text-slate-300">
+                  Recomendaciones por Mapa de Calor · Horas de Baja Venta
+                </h2>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                {sucursalActiva?.nombre ? `Sucursal: ${sucursalActiva.nombre}` : 'Todas las sucursales'} · Enviar directo a Tareas
+              </span>
+            </div>
+
+            {recomendacionesHorario.length === 0 ? (
+              <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                Analizando franjas horarias del mapa de calor...
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {recomendacionesHorario.map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 rounded-2xl p-4 flex flex-col justify-between gap-4 transition-all"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                          <Clock className="w-3 h-3" />
+                          {rec.diaNombre} · {rec.franjaHoraria.split(' ')[0]} a {rec.franjaHoraria.split(' ')[2]}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 bg-slate-950 px-2 py-0.5 rounded-md border border-slate-800">
+                          {rec.categoriaLabel}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="font-bold text-white text-xs sm:text-sm leading-snug">
+                          {rec.tituloTarea}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                          {rec.detalleTarea}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => abrirModalEnviarATareas(rec)}
+                      className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs transition-colors cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Enviar como Tarea al Turno
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* OPORTUNIDADES DE INVENTARIO */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs uppercase tracking-wider font-black text-slate-400">
@@ -1017,6 +1338,104 @@ export const TravisStudioView = () => {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* MODAL: ENVIAR RECOMENDACIÓN DE MAPA DE CALOR COMO TAREA AL EMPLEADO DE TURNO */}
+      {modalAsignarRec && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmarEnvioATareas}
+            className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs"
+          >
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                  GEMI AI · Delegar al Turno
+                </span>
+                <h3 className="text-sm font-black text-white mt-0.5">
+                  Enviar Recomendación a Tareas
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAsignarRec(null)}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+              <p className="font-bold text-white">{modalAsignarRec.tituloTarea}</p>
+              <p className="text-[11px] text-slate-400 leading-relaxed">{modalAsignarRec.detalleTarea}</p>
+            </div>
+
+            <div>
+              <label className="block text-[11px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1">
+                <UserCheck className="w-3.5 h-3.5 text-sky-400" />
+                Asignar al empleado de turno
+              </label>
+              <select
+                value={empleadoSeleccionadoId}
+                onChange={(e) => setEmpleadoSeleccionadoId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-sky-500 cursor-pointer"
+              >
+                {equipoTurno.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre} {m.apellido || ''} ({m.rol}) {m.telefono_whatsapp ? '📲' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] uppercase font-bold text-slate-400 mb-1">
+                  Prioridad
+                </label>
+                <select
+                  value={prioridadTareaSugerida}
+                  onChange={(e) => setPrioridadTareaSugerida(e.target.value as any)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                >
+                  <option value="baja">Baja</option>
+                  <option value="media">Media</option>
+                  <option value="alta">Alta</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase font-bold text-slate-400 mb-1">
+                  Fecha de ejecución
+                </label>
+                <input
+                  type="date"
+                  value={fechaTareaSugerida}
+                  onChange={(e) => setFechaTareaSugerida(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white [color-scheme:dark]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setModalAsignarRec(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={enviandoTareaIA}
+                className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {enviandoTareaIA ? 'Enviando...' : 'Enviar a Tareas'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

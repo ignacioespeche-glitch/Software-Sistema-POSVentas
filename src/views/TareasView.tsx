@@ -13,7 +13,8 @@ import {
   MessageCircle,
   ThumbsUp,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Sparkles
 } from 'lucide-react';
 
 // Helper para obtener fecha local en formato YYYY-MM-DD sin desfase horario
@@ -38,6 +39,11 @@ const normalizarTelefonoAR = (tel: string) => {
   if (!digitos) return '';
   if (digitos.startsWith('54')) return digitos;
   return `549${digitos.replace(/^0+/, '')}`;
+};
+
+const esTareaDeGemiAi = (descripcion?: string | null) => {
+  if (!descripcion) return false;
+  return descripcion.includes('[Sugerido por GEMI AI');
 };
 
 export const TareasView = () => {
@@ -186,7 +192,6 @@ export const TareasView = () => {
         estado: 'pendiente'
       });
 
-      // Si la tarea se asignó a otro miembro del equipo, mostramos el banner para enviar WhatsApp
       if (idDestino !== perfil.id && personaDestino) {
         setAvisoWhatsapp({
           responsableNombre: personaDestino.nombre,
@@ -284,7 +289,7 @@ export const TareasView = () => {
         </div>
       </div>
 
-      {/* Banner de Aviso por WhatsApp (estilo comprobante de venta) */}
+      {/* Banner de Aviso por WhatsApp */}
       {avisoWhatsapp && (
         <div className="bg-emerald-950/50 border border-emerald-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
           <div className="flex items-start gap-3">
@@ -394,6 +399,7 @@ export const TareasView = () => {
                       const esMiTarea = tarea.responsable_id === perfil?.id;
                       const asignadaAOtro = tarea.responsable_id && tarea.responsable_id !== tarea.creador_id;
                       const telResponsable = tarea.perfiles?.telefono_whatsapp;
+                      const esDeIA = esTareaDeGemiAi(tarea.descripcion);
 
                       return (
                         <div
@@ -401,7 +407,15 @@ export const TareasView = () => {
                           className="bg-slate-950 border border-slate-800/90 rounded-xl p-3 space-y-2.5 shadow-sm"
                         >
                           <div className="flex justify-between items-start gap-2">
-                            <h4 className="text-xs font-bold text-white leading-snug">{tarea.titulo}</h4>
+                            <div className="space-y-1">
+                              {esDeIA && (
+                                <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                                  <Sparkles className="w-2.5 h-2.5" /> GEMI AI
+                                </span>
+                              )}
+                              <h4 className="text-xs font-bold text-white leading-snug">{tarea.titulo}</h4>
+                            </div>
+
                             <div className="flex items-center gap-1 shrink-0">
                               <span className={`text-[9px] uppercase font-black px-1.5 py-0.5 rounded ${
                                 tarea.prioridad === 'urgente' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/30' :
@@ -451,7 +465,6 @@ export const TareasView = () => {
                             <p className="text-[11px] text-slate-400 line-clamp-2">{tarea.descripcion}</p>
                           )}
 
-                          {/* Estado de confirmación de lectura */}
                           {asignadaAOtro && colEstado !== 'completada' && (
                             <div>
                               {tarea.confirmada_en ? (
@@ -645,7 +658,6 @@ export const TareasView = () => {
                 )}
               </div>
 
-              {/* Atajos rápidos de fecha */}
               <div className="grid grid-cols-4 gap-1.5">
                 {[
                   { label: 'Hoy', dias: 0 },
