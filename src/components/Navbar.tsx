@@ -17,13 +17,19 @@ import {
   LogOut,
   Wifi,
   WifiOff,
-  Film
+  Film,
+  LayoutGrid
 } from 'lucide-react';
+
+const DEFAULT_ACCESOS = ['/', '/caja', '/catalogo'];
 
 export const Navbar = () => {
   const auth = useAuth();
   const { perfil, empresa, sucursalActiva, cerrarSesion } = auth;
   const location = useLocation();
+
+  const [menuMasAbierto, setMenuMasAbierto] = useState(false);
+  const [accesosFijados, setAccesosFijados] = useState<string[]>(DEFAULT_ACCESOS);
 
   const sucursalesDisponibles: any[] = Array.isArray((auth as any)?.sucursalesDisponibles)
     ? (auth as any).sucursalesDisponibles
@@ -38,6 +44,49 @@ export const Navbar = () => {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [pendientesSincronizar, setPendientesSincronizar] = useState(0);
+
+  // Leer los 3 accesos directos configurados en AdminView
+  const cargarAccesosFijados = () => {
+    try {
+      const empId = empresa?.id;
+      const keysPosibles = [
+        empId ? `gemi_accesos_directos_${empId}` : '',
+        empId ? `accesos_barra_${empId}` : '',
+        'gemi_accesos_directos',
+        'accesos_directos_barra'
+      ].filter(Boolean);
+
+      for (const k of keysPosibles) {
+        const raw = localStorage.getItem(k);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setAccesosFijados(parsed.slice(0, 3));
+            return;
+          }
+        }
+      }
+
+      const desdeEmpresa = (empresa as any)?.accesos_barra_superior;
+      if (Array.isArray(desdeEmpresa) && desdeEmpresa.length > 0) {
+        setAccesosFijados(desdeEmpresa.slice(0, 3));
+        return;
+      }
+    } catch {
+      // Fallback a default
+    }
+    setAccesosFijados(DEFAULT_ACCESOS);
+  };
+
+  useEffect(() => {
+    cargarAccesosFijados();
+    window.addEventListener('storage', cargarAccesosFijados);
+    window.addEventListener('gemi_accesos_actualizados', cargarAccesosFijados);
+    return () => {
+      window.removeEventListener('storage', cargarAccesosFijados);
+      window.removeEventListener('gemi_accesos_actualizados', cargarAccesosFijados);
+    };
+  }, [empresa?.id, (empresa as any)?.accesos_barra_superior]);
 
   useEffect(() => {
     const actualizarEstadoRed = () => {
@@ -150,7 +199,7 @@ export const Navbar = () => {
       planTier === 'pro' ||
       esMultisucursal);
 
-  const navItems = [
+  const todasLasSecciones = [
     { path: '/', label: 'POS', icon: ShoppingBag, visible: true },
     { path: '/caja', label: 'Caja', icon: Wallet, visible: true },
     { path: '/catalogo', label: 'Stock', icon: Boxes, visible: true },
@@ -164,21 +213,31 @@ export const Navbar = () => {
     },
     { path: '/tareas', label: 'Tareas', icon: CheckSquare, visible: (empresa as any)?.modulo_tareas !== false },
     { path: '/calendario', label: 'Agenda', icon: CalendarIcon, visible: (empresa as any)?.modulo_calendario !== false },
-    { path: '/cursos', label: 'Cursos', icon: Film, visible: tieneModuloCursos },
-    {
-      path: '/gemi-ai',
-      label: 'GEMI AI',
-      icon: Sparkles,
-      visible: perfil?.rol === 'admin' && !esBase && Boolean((empresa as any)?.modulo_ia)
-    },
-    { path: '/admin', label: 'Admin', icon: Settings, visible: perfil?.rol === 'admin' }
-  ];
+    { path: '/cursos', label: 'Cursos', icon: Film, visible: tieneModuloCursos }
+  ].filter((item) => item.visible);
+
+  // Las 3 secciones elegidas para ir fijas en la barra superior
+  const seccionesFijadas = accesosFijados
+    .map((ruta) => todasLasSecciones.find((s) => s.path === ruta))
+    .filter(Boolean) as typeof todasLasSecciones;
+
+  const accesosFinales =
+    seccionesFijadas.length > 0 ? seccionesFijadas : todasLasSecciones.slice(0, 3);
+
+  // El resto de secciones disponibles van dentro del menú compacto "Más"
+  const otrasSecciones = todasLasSecciones.filter(
+    (s) => !accesosFinales.some((f) => f.path === s.path)
+  );
+
+  const verGemiAi = perfil?.rol === 'admin' && !esBase && Boolean((empresa as any)?.modulo_ia);
+  const verAdmin = perfil?.rol === 'admin';
 
   return (
     <nav className="bg-slate-900 border-b border-slate-800 px-4 py-2.5 sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+        {/* Izquierda: Logo + Nombre + Sucursal */}
+        <div className="flex items-center gap-3 min-w-0 shrink-0">
+          <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <img
               src="/logo-gemi.jpeg"
               alt={empresa?.nombre || 'GEMI'}
@@ -188,7 +247,7 @@ export const Navbar = () => {
               <span className="font-black text-sm text-white block leading-tight">
                 {empresa?.nombre || 'GEMI'}
               </span>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">
+              <span className="text-[10px] text-slate-400 uppercase font-bold block">
                 {perfil?.nombre} {perfil?.apellido}
               </span>
             </div>
@@ -209,30 +268,111 @@ export const Navbar = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto max-w-full py-0.5">
-          {navItems
-            .filter((item) => item.visible)
-            .map((item) => {
-              const Icon = item.icon;
-              const activa = location.pathname === item.path;
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 ${
-                    activa
-                      ? 'bg-sky-500 text-slate-950'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-        </div>
+        {/* Centro + Derecha en una sola fila: 3 elegidos + Más + GEMI AI + Admin + Modo Claro + Salir */}
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {/* Los 3 accesos directos elegidos */}
+          {accesosFinales.map((item) => {
+            const Icon = item.icon;
+            const activa = location.pathname === item.path;
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 ${
+                  activa
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
 
-        <div className="flex items-center gap-2 shrink-0">
+          {/* Menú desplegable compacto con el resto de secciones (incluyendo Cursos) */}
+          {otrasSecciones.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuMasAbierto((prev) => !prev)}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                  otrasSecciones.some((s) => s.path === location.pathname)
+                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-400'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Más</span>
+              </button>
+
+              {menuMasAbierto && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setMenuMasAbierto(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-48 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-1.5 z-50 space-y-0.5">
+                    {otrasSecciones.map((item) => {
+                      const Icon = item.icon;
+                      const activa = location.pathname === item.path;
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          onClick={() => setMenuMasAbierto(false)}
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors ${
+                            activa
+                              ? 'bg-sky-500 text-slate-950'
+                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* GEMI AI fijo */}
+          {verGemiAi && (
+            <Link
+              to="/gemi-ai"
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 ${
+                location.pathname === '/gemi-ai'
+                  ? 'bg-sky-500 text-slate-950'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>GEMI AI</span>
+            </Link>
+          )}
+
+          {/* Panel Admin fijo */}
+          {verAdmin && (
+            <Link
+              to="/admin"
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 ${
+                location.pathname === '/admin'
+                  ? 'bg-sky-500 text-slate-950'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>Admin</span>
+            </Link>
+          )}
+
+          <div className="h-5 w-px bg-slate-800 mx-0.5 hidden sm:block" />
+
+          {/* Botón Modo Claro / Noche al lado de los accesos */}
+          <BotonTema compacto />
+
           {pendientesSincronizar > 0 && (
             <button
               type="button"
@@ -253,8 +393,6 @@ export const Navbar = () => {
           >
             {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
           </span>
-
-          <BotonTema compacto />
 
           <button
             type="button"
