@@ -13,3 +13,92 @@
   --color-sky-400: #FF571A;
   --color-sky-300: #FF7847;
 }
+
+html.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Superficies principales y tarjetas en modo claro */
+html.light .bg-slate-950,
+html.light .bg-\[\#121212\] {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-slate-900,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/70,
+html.light .bg-slate-900\/60,
+html.light .bg-\[\#1E1E1E\],
+html.light .bg-\[\#1E1E1E\]\/80,
+html.light .bg-\[\#1E1E1E\]\/70,
+html.light .bg-\[\#181818\] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-800 {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Bordes visibles y inputs en modo claro */
+html.light .border-slate-800,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/60,
+html.light .border-slate-700,
+html.light .border-zinc-800,
+html.light .border-zinc-800\/80,
+html.light .border-zinc-800\/60,
+html.light .border-zinc-700 {
+  border-color: #cbd5e1 !important;
+}
+
+html.light input,
+html.light select,
+html.light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Textos de alto contraste en modo claro */
+html.light .text-white {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200,
+html.light .text-zinc-100,
+html.light .text-zinc-200 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-300,
+html.light .text-slate-400,
+html.light .text-zinc-300,
+html.light .text-zinc-400 {
+  color: #475569 !important;
+}
+
+html.light .text-slate-500,
+html.light .text-zinc-500 {
+  color: #64748b !important;
+}
+
+/* Preservar contraste en botones de acción principales */
+html.light .bg-\[\#FF4500\],
+html.light .bg-\[\#FF4500\] *,
+html.light .bg-emerald-600,
+html.light .bg-emerald-600 * {
+  color: #ffffff !important;
+}
+
+html.light .bg-sky-500,
+html.light .bg-sky-500 * {
+  color: #ffffff !important;
+}

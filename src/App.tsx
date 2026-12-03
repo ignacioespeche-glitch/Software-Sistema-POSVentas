@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/Navbar';
 import { SuscripcionGuard } from './components/SuscripcionGuard';
 import { BurbujaSuperAdmin } from './components/BurbujaSuperAdmin';
@@ -106,7 +107,7 @@ const ContenedorPrincipal = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-sky-500 selection:text-white">
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-sky-500 selection:text-white transition-colors duration-200">
       <SuscripcionGuard>
         {!esRutaSinNavbar && perfil && perfil.activo && (
           <>
@@ -229,10 +230,12 @@ const ContenedorPrincipal = () => {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ContenedorPrincipal />
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <ContenedorPrincipal />
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

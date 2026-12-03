@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTheme } from '../context/ThemeContext';
+import { BotonTema } from '../components/BotonTema';
 import {
   Boxes,
   Store,
@@ -61,7 +63,6 @@ const EQUIPO_GEMI = [
   }
 ];
 
-// Agregá o editá acá las marcas amigas que trabajan con GEMI
 const MARCAS_ALIADAS = [
   { nombre: 'ASPEN CLOTHING', rubro: 'Streetwear & Indumentaria', activa: true },
   { nombre: 'SOUTH COL', rubro: 'Indumentaria Deportiva', activa: true },
@@ -153,6 +154,8 @@ const FAQS = [
 ];
 
 export const LandingView = () => {
+  const { esClaro } = useTheme();
+
   const [rubroDemo, setRubroDemo] = useState<'indumentaria' | 'gastronomia'>('indumentaria');
   const [carritoDemo, setCarritoDemo] = useState<{ id: string; nombre: string; opcion: string; precio: number }[]>([
     { id: '1-M', nombre: 'Remera Boxy Heavy', opcion: 'M', precio: 34000 }
@@ -171,7 +174,6 @@ export const LandingView = () => {
   const [descuentoDemoIA, setDescuentoDemoIA] = useState<number>(20);
   const [faqAbierta, setFaqAbierta] = useState<number | null>(0);
 
-  // Formulario rápido de contacto
   const [nombreContacto, setNombreContacto] = useState('');
   const [rubroContacto, setRubroContacto] = useState<'Indumentaria' | 'Gastronomía' | 'Otro'>('Indumentaria');
   const [mensajeContacto, setMensajeContacto] = useState('');
@@ -232,9 +234,17 @@ export const LandingView = () => {
     setEnviadoContacto(true);
   };
 
+  const bgPage = esClaro ? 'bg-slate-50 text-slate-900' : 'bg-[#121212] text-zinc-100';
+  const bgAlt = esClaro ? 'bg-slate-100/90 border-slate-200' : 'bg-[#181818] border-zinc-800/80';
+  const bgCard = esClaro ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#1E1E1E] border-zinc-800';
+  const bgInner = esClaro ? 'bg-slate-50 border-slate-200' : 'bg-[#121212] border-zinc-800';
+  const textTitle = esClaro ? 'text-slate-900' : 'text-white';
+  const textBody = esClaro ? 'text-slate-700' : 'text-zinc-300';
+  const textMuted = esClaro ? 'text-slate-600' : 'text-zinc-400';
+  const borderBase = esClaro ? 'border-slate-200' : 'border-zinc-800/80';
+
   return (
-    <div className="min-h-screen bg-[#121212] text-zinc-100 flex flex-col justify-between selection:bg-[#FF4500] selection:text-white">
-      {/* BANNER PROMO 50% OFF FIJO ARRIBA AL SCROLLEAR */}
+    <div className={`min-h-screen ${bgPage} flex flex-col justify-between selection:bg-[#FF4500] selection:text-white transition-colors duration-200`}>
       {MOSTRAR_DESCUENTO_50 && (
         <div className="sticky top-0 z-50 h-[34px] bg-[#FF4500] text-white text-[11px] sm:text-xs px-3 flex items-center justify-center gap-2 font-bold shadow-md">
           <Flame className="w-3.5 h-3.5 shrink-0" />
@@ -247,17 +257,16 @@ export const LandingView = () => {
         </div>
       )}
 
-      {/* NAVBAR COMERCIAL */}
       <header
         className={`sticky ${
           MOSTRAR_DESCUENTO_50 ? 'top-[34px]' : 'top-0'
-        } z-40 bg-[#121212]/95 backdrop-blur-md border-b border-zinc-800/80`}
+        } z-40 ${esClaro ? 'bg-white/95 border-slate-200' : 'bg-[#121212]/95 border-zinc-800/80'} backdrop-blur-md border-b transition-colors`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Link
             to="/"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex items-center gap-3 cursor-pointer"
+            className="flex items-center gap-3 cursor-pointer shrink-0"
           >
             <img
               src="/logo-gemi.jpeg"
@@ -266,34 +275,40 @@ export const LandingView = () => {
             />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-5 text-xs font-bold text-zinc-400">
-            <a href="#interactivo" className="hover:text-white transition-colors">
+          <nav className={`hidden xl:flex items-center gap-5 text-xs font-bold ${textMuted}`}>
+            <a href="#interactivo" className={`hover:${textTitle} transition-colors`}>
               Probalo en Vivo
             </a>
-            <a href="#gemi-ai" className="hover:text-white transition-colors">
+            <a href="#gemi-ai" className={`hover:${textTitle} transition-colors`}>
               GEMI AI
             </a>
-            <a href="#modo-offline" className="hover:text-white transition-colors">
+            <a href="#modo-offline" className={`hover:${textTitle} transition-colors`}>
               Modo Offline
             </a>
-            <a href="#acompanamiento" className="hover:text-white transition-colors">
+            <a href="#acompanamiento" className={`hover:${textTitle} transition-colors`}>
               1 a 1
             </a>
-            <a href="#planes" className="hover:text-white transition-colors">
+            <a href="#planes" className={`hover:${textTitle} transition-colors`}>
               Planes (50% OFF)
             </a>
-            <a href="#nosotros" className="hover:text-white transition-colors">
+            <a href="#nosotros" className={`hover:${textTitle} transition-colors`}>
               Nosotros
             </a>
-            <a href="#contacto" className="hover:text-white transition-colors">
+            <a href="#contacto" className={`hover:${textTitle} transition-colors`}>
               Contactanos
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <BotonTema compacto />
+
             <Link
               to="/login"
-              className="px-3.5 py-2 rounded-xl text-xs font-bold text-zinc-300 hover:text-white hover:bg-[#1E1E1E] border border-zinc-800 transition-colors"
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                esClaro
+                  ? 'text-slate-800 hover:bg-slate-100 border-slate-300'
+                  : 'text-zinc-300 hover:text-white hover:bg-[#1E1E1E] border-zinc-800'
+              }`}
             >
               Ingresar
             </Link>
@@ -309,7 +324,7 @@ export const LandingView = () => {
 
       <main className="flex-1">
         {/* HERO SECTION INTERACTIVO */}
-        <section className="relative overflow-hidden pt-12 pb-16 md:pt-16 md:pb-24 px-4 sm:px-6 border-b border-zinc-800/80">
+        <section className={`relative overflow-hidden pt-12 pb-16 md:pt-16 md:pb-24 px-4 sm:px-6 border-b ${borderBase}`}>
           <div className="absolute -top-24 right-1/4 w-96 h-96 bg-[#FF4500]/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
@@ -319,17 +334,17 @@ export const LandingView = () => {
                 Indumentaria y Gastronomía · IA + Acompañamiento 1 a 1
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">
+              <h1 className={`text-3xl sm:text-5xl font-black tracking-tight ${textTitle} leading-[1.08]`}>
                 Toda la gestión de tu negocio{' '}
                 <span className="text-[#FF4500]">en un mismo lugar.</span>
               </h1>
 
-              <p className="text-base sm:text-lg text-zinc-300 font-medium leading-relaxed">
+              <p className={`text-base sm:text-lg ${textBody} font-medium leading-relaxed`}>
                 Tu inteligencia artificial personalizada y un acompañamiento 1 a 1 único.
               </p>
 
-              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                Reducí la carga operativa con punto de venta ágil, control multi-sucursal, carga desde Excel, facturación ARCA, calendario operativo y campañas con <strong className="text-white">GEMI AI</strong>, pensado para locales de indumentaria y gastronomía.
+              <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
+                Reducí la carga operativa con punto de venta ágil, control multi-sucursal, carga desde Excel, facturación ARCA, calendario operativo y campañas con <strong className={textTitle}>GEMI AI</strong>, pensado para locales de indumentaria y gastronomía.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
@@ -345,21 +360,29 @@ export const LandingView = () => {
                     href={whatsappLink}
                     target="_blank"
                     rel="noreferrer"
-                    className="px-6 py-4 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                    className={`px-6 py-4 rounded-xl border font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors ${
+                      esClaro
+                        ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-900'
+                        : 'bg-[#1E1E1E] hover:bg-zinc-800 border-zinc-700 text-white'
+                    }`}
                   >
-                    <MessageCircle className="w-4 h-4 text-emerald-400" /> Hablar 1 a 1 por WhatsApp
+                    <MessageCircle className="w-4 h-4 text-emerald-500" /> Hablar 1 a 1 por WhatsApp
                   </a>
                 ) : (
                   <a
                     href="#contacto"
-                    className="px-6 py-4 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                    className={`px-6 py-4 rounded-xl border font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors ${
+                      esClaro
+                        ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-900'
+                        : 'bg-[#1E1E1E] hover:bg-zinc-800 border-zinc-700 text-zinc-200'
+                    }`}
                   >
                     Contactar al equipo
                   </a>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-zinc-400 pt-1">
+              <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] ${textMuted} pt-1`}>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#FF4500]" /> Configuración guiada 1 a 1
                 </span>
@@ -372,25 +395,24 @@ export const LandingView = () => {
               </div>
             </div>
 
-            {/* SIMULADOR POS INTERACTIVO */}
             <div className="lg:col-span-6">
-              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+              <div className={`${bgCard} border rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4`}>
+                <div className={`flex flex-wrap items-center justify-between gap-2 border-b ${borderBase} pb-3`}>
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#FF4500]" />
-                    <span className="text-xs font-black tracking-wider text-white uppercase">
+                    <span className={`text-xs font-black tracking-wider ${textTitle} uppercase`}>
                       Mostrador en Vivo · GEMI POS
                     </span>
                   </div>
 
-                  <div className="inline-flex bg-[#121212] p-0.5 rounded-lg border border-zinc-800 text-[10px] font-bold">
+                  <div className={`inline-flex ${bgInner} p-0.5 rounded-lg border text-[10px] font-bold`}>
                     <button
                       type="button"
                       onClick={() => handleCambiarRubroDemo('indumentaria')}
                       className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                         rubroDemo === 'indumentaria'
                           ? 'bg-[#FF4500] text-white'
-                          : 'text-zinc-400 hover:text-white'
+                          : `${textMuted} hover:${textTitle}`
                       }`}
                     >
                       Indumentaria
@@ -401,7 +423,7 @@ export const LandingView = () => {
                       className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                         rubroDemo === 'gastronomia'
                           ? 'bg-[#FF4500] text-white'
-                          : 'text-zinc-400 hover:text-white'
+                          : `${textMuted} hover:${textTitle}`
                       }`}
                     >
                       Gastronomía
@@ -415,14 +437,14 @@ export const LandingView = () => {
                     return (
                       <div
                         key={item.id}
-                        className="bg-[#121212] border border-zinc-800 hover:border-[#FF4500]/60 rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition-all"
+                        className={`${bgInner} border hover:border-[#FF4500]/60 rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition-all`}
                       >
                         <div>
-                          <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                          <div className={`flex items-center justify-between text-[10px] ${textMuted}`}>
                             <span className="truncate">{item.variante}</span>
-                            <span className="text-emerald-400 font-bold shrink-0">{item.stock} disp.</span>
+                            <span className="text-emerald-500 font-bold shrink-0">{item.stock} disp.</span>
                           </div>
-                          <p className="font-bold text-white text-xs mt-0.5 line-clamp-2">{item.nombre}</p>
+                          <p className={`font-bold ${textTitle} text-xs mt-0.5 line-clamp-2`}>{item.nombre}</p>
                           <p className="font-mono font-black text-[#FF4500] text-sm mt-1">
                             ${item.precio.toLocaleString('es-AR')}
                           </p>
@@ -437,7 +459,11 @@ export const LandingView = () => {
                                 onClick={() => setOpcionesElegidas((prev) => ({ ...prev, [item.id]: op }))}
                                 className={`flex-1 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors truncate px-1 ${
                                   opcionActual === op
-                                    ? 'bg-white text-black'
+                                    ? esClaro
+                                      ? 'bg-slate-900 text-white'
+                                      : 'bg-white text-black'
+                                    : esClaro
+                                    ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                                     : 'bg-zinc-900 text-zinc-400 hover:text-white'
                                 }`}
                               >
@@ -459,9 +485,9 @@ export const LandingView = () => {
                   })}
                 </div>
 
-                <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-3.5 space-y-3">
+                <div className={`${bgInner} border rounded-2xl p-3.5 space-y-3`}>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-zinc-300 flex items-center gap-1.5">
+                    <span className={`font-bold ${textBody} flex items-center gap-1.5`}>
                       <ShoppingCart className="w-3.5 h-3.5 text-[#FF4500]" />
                       Ticket Actual ({carritoDemo.length} {carritoDemo.length === 1 ? 'ítem' : 'ítems'})
                     </span>
@@ -472,7 +498,7 @@ export const LandingView = () => {
                           setCarritoDemo([]);
                           setVentaSimuladaOk(false);
                         }}
-                        className="text-[11px] text-zinc-500 hover:text-rose-400 flex items-center gap-1 cursor-pointer"
+                        className={`text-[11px] ${textMuted} hover:text-rose-500 flex items-center gap-1 cursor-pointer`}
                       >
                         <Trash2 className="w-3 h-3" /> Vaciar
                       </button>
@@ -480,7 +506,7 @@ export const LandingView = () => {
                   </div>
 
                   {carritoDemo.length === 0 ? (
-                    <p className="text-[11px] text-zinc-500 py-3 text-center">
+                    <p className={`text-[11px] ${textMuted} py-3 text-center`}>
                       Tocá "Sumar" en cualquier opción de arriba para simular una venta.
                     </p>
                   ) : (
@@ -488,12 +514,12 @@ export const LandingView = () => {
                       {carritoDemo.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center justify-between text-xs bg-[#1E1E1E] px-2.5 py-1.5 rounded-lg"
+                          className={`flex items-center justify-between text-xs ${bgCard} border px-2.5 py-1.5 rounded-lg`}
                         >
-                          <span className="text-zinc-200 font-medium truncate pr-2">
-                            {item.nombre} <span className="text-zinc-400">({item.opcion})</span>
+                          <span className={`${textBody} font-medium truncate pr-2`}>
+                            {item.nombre} <span className={textMuted}>({item.opcion})</span>
                           </span>
-                          <span className="font-mono font-bold text-white shrink-0">
+                          <span className={`font-mono font-bold ${textTitle} shrink-0`}>
                             ${item.precio.toLocaleString('es-AR')}
                           </span>
                         </div>
@@ -501,10 +527,10 @@ export const LandingView = () => {
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-zinc-800 flex items-center justify-between">
+                  <div className={`pt-2 border-t ${borderBase} flex items-center justify-between`}>
                     <div>
-                      <span className="text-[10px] text-zinc-500 block uppercase font-bold">Total a Cobrar</span>
-                      <span className="text-lg font-mono font-black text-white">
+                      <span className={`text-[10px] ${textMuted} block uppercase font-bold`}>Total a Cobrar</span>
+                      <span className={`text-lg font-mono font-black ${textTitle}`}>
                         ${totalDemo.toLocaleString('es-AR')}
                       </span>
                     </div>
@@ -513,7 +539,7 @@ export const LandingView = () => {
                       type="button"
                       disabled={carritoDemo.length === 0}
                       onClick={() => setVentaSimuladaOk(true)}
-                      className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-zinc-800 disabled:text-zinc-500 text-black font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Receipt className="w-3.5 h-3.5" />
                       {ventaSimuladaOk ? '¡Ticket Enviado!' : 'Cobrar y Emitir Ticket'}
@@ -521,12 +547,12 @@ export const LandingView = () => {
                   </div>
 
                   {ventaSimuladaOk && (
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-[11px] flex items-center justify-between font-semibold">
                       <span>✓ Stock descontado, caja actualizada y ticket digital listo.</span>
                       <button
                         type="button"
                         onClick={() => setVentaSimuladaOk(false)}
-                        className="text-emerald-400 font-bold underline ml-2 cursor-pointer"
+                        className="font-bold underline ml-2 cursor-pointer"
                       >
                         OK
                       </button>
@@ -539,9 +565,9 @@ export const LandingView = () => {
         </section>
 
         {/* MARCAS ALIADAS */}
-        <section className="py-10 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
+        <section className={`py-10 px-4 sm:px-6 ${bgAlt} border-b`}>
           <div className="max-w-7xl mx-auto space-y-5 text-center">
-            <p className="text-[11px] uppercase tracking-widest font-black text-zinc-400">
+            <p className={`text-[11px] uppercase tracking-widest font-black ${textMuted}`}>
               Marcas y comercios que confían en GEMI
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -550,12 +576,12 @@ export const LandingView = () => {
                   key={i}
                   className={`p-3.5 rounded-2xl border flex flex-col items-center justify-center text-center transition-all ${
                     marca.activa
-                      ? 'bg-[#1E1E1E] border-zinc-700 hover:border-[#FF4500]/50'
-                      : 'bg-[#121212]/60 border-zinc-800/70 opacity-65 hover:opacity-100'
+                      ? `${bgCard} hover:border-[#FF4500]/50`
+                      : `${bgInner} opacity-75 hover:opacity-100`
                   }`}
                 >
-                  <span className="font-black text-xs tracking-wider text-white">{marca.nombre}</span>
-                  <span className="text-[10px] text-zinc-500 mt-0.5">{marca.rubro}</span>
+                  <span className={`font-black text-xs tracking-wider ${textTitle}`}>{marca.nombre}</span>
+                  <span className={`text-[10px] ${textMuted} mt-0.5`}>{marca.rubro}</span>
                 </div>
               ))}
             </div>
@@ -563,34 +589,34 @@ export const LandingView = () => {
         </section>
 
         {/* SECCIÓN INDEPENDIENTE: GEMI AI */}
-        <section id="gemi-ai" className="py-16 md:py-20 px-4 sm:px-6 border-b border-zinc-800/80">
-          <div className="max-w-6xl mx-auto bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 md:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+        <section id="gemi-ai" className={`py-16 md:py-20 px-4 sm:px-6 border-b ${borderBase}`}>
+          <div className={`max-w-6xl mx-auto ${bgCard} border rounded-3xl p-6 md:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center`}>
             <div className="space-y-4">
               <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-[#FF4500]">
                 <Sparkles className="w-4 h-4" /> Exclusivo de GEMI
               </div>
-              <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+              <h2 className={`text-2xl sm:text-4xl font-black ${textTitle} leading-tight`}>
                 GEMI AI: Tu inteligencia artificial comercial personalizada
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
                 A diferencia de los sistemas tradicionales que solo muestran números fríos, GEMI AI analiza tu inventario, detecta productos sin rotación y te arma promociones rentables, textos para redes y piezas gráficas listas para descargar.
               </p>
-              <ul className="space-y-2.5 text-xs text-zinc-200">
+              <ul className={`space-y-2.5 text-xs ${textBody}`}>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Radar automático de oportunidades sobre tu stock real.
+                  <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Radar automático de oportunidades sobre tu stock real.
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Escudo de margen: calcula descuentos sin que pierdas ganancia.
+                  <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Escudo de margen: calcula descuentos sin que pierdas ganancia.
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Flyers y textos con el logo y colores de tu marca en 1 clic.
+                  <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Flyers y textos con el logo y colores de tu marca en 1 clic.
                 </li>
               </ul>
             </div>
 
-            <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-4 text-xs">
+            <div className={`${bgInner} border rounded-2xl p-5 space-y-4 text-xs`}>
               <div className="flex items-center justify-between">
-                <span className="font-bold text-white">Probá el Simulador de Margen GEMI AI</span>
+                <span className={`font-bold ${textTitle}`}>Probá el Simulador de Margen GEMI AI</span>
                 <span className="font-mono font-black text-base text-[#FF4500]">{descuentoDemoIA}% OFF</span>
               </div>
 
@@ -605,29 +631,29 @@ export const LandingView = () => {
               />
 
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="bg-[#1E1E1E] p-3 rounded-xl">
-                  <span className="text-zinc-500 block text-[10px]">Precio Lista</span>
-                  <span className="font-mono font-bold text-white">$68.000</span>
+                <div className={`${bgCard} border p-3 rounded-xl`}>
+                  <span className={`${textMuted} block text-[10px]`}>Precio Lista</span>
+                  <span className={`font-mono font-bold ${textTitle}`}>$68.000</span>
                 </div>
-                <div className="bg-[#1E1E1E] p-3 rounded-xl">
-                  <span className="text-zinc-500 block text-[10px]">Precio Promo</span>
+                <div className={`${bgCard} border p-3 rounded-xl`}>
+                  <span className={`${textMuted} block text-[10px]`}>Precio Promo</span>
                   <span className="font-mono font-bold text-[#FF4500]">
                     ${Math.round(precioPromoDemo).toLocaleString('es-AR')}
                   </span>
                 </div>
-                <div className="bg-[#1E1E1E] p-3 rounded-xl">
-                  <span className="text-zinc-500 block text-[10px]">Tu Margen</span>
-                  <span className={`font-mono font-black ${margenDemo >= 25 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <div className={`${bgCard} border p-3 rounded-xl`}>
+                  <span className={`${textMuted} block text-[10px]`}>Tu Margen</span>
+                  <span className={`font-mono font-black ${margenDemo >= 25 ? 'text-emerald-500' : 'text-rose-500'}`}>
                     {margenDemo}%
                   </span>
                 </div>
               </div>
 
               <div
-                className={`p-3 rounded-xl border text-[11px] ${
+                className={`p-3 rounded-xl border text-[11px] font-semibold ${
                   margenDemo >= 25
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-300'
                 }`}
               >
                 {margenDemo >= 25
@@ -639,99 +665,99 @@ export const LandingView = () => {
         </section>
 
         {/* SECCIÓN INDEPENDIENTE: MODO OFFLINE */}
-        <section id="modo-offline" className="py-16 md:py-20 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
+        <section id="modo-offline" className={`py-16 md:py-20 px-4 sm:px-6 ${bgAlt} border-b`}>
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
-              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-500">
                 <WifiOff className="w-4 h-4" /> Continuidad operativa sin cortes
               </span>
-              <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+              <h2 className={`text-2xl sm:text-4xl font-black ${textTitle} leading-tight`}>
                 Modo Offline: si se corta internet, tu mostrador no frena.
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <p className={`text-xs sm:text-sm ${textBody} leading-relaxed`}>
                 En plena hora pico o en un fin de semana fuerte, un corte de red no puede frenar tu caja. GEMI guarda las ventas en el dispositivo y las sincroniza de forma ordenada cuando vuelve la conexión.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
-                <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-4 space-y-1">
-                  <p className="font-black text-white flex items-center gap-1.5">
+                <div className={`${bgCard} border rounded-2xl p-4 space-y-1`}>
+                  <p className={`font-black ${textTitle} flex items-center gap-1.5`}>
                     <WifiOff className="w-4 h-4 text-[#FF4500]" /> Ventas sin interrupciones
                   </p>
-                  <p className="text-zinc-400">
+                  <p className={textMuted}>
                     Registrá operaciones en caja y mantené el ritmo de atención aunque caiga la red.
                   </p>
                 </div>
-                <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-4 space-y-1">
-                  <p className="font-black text-white flex items-center gap-1.5">
-                    <RefreshCw className="w-4 h-4 text-emerald-400" /> Sincronización automática
+                <div className={`${bgCard} border rounded-2xl p-4 space-y-1`}>
+                  <p className={`font-black ${textTitle} flex items-center gap-1.5`}>
+                    <RefreshCw className="w-4 h-4 text-emerald-500" /> Sincronización automática
                   </p>
-                  <p className="text-zinc-400">
+                  <p className={textMuted}>
                     Al recuperar internet, los registros pendientes se actualizan sin perder datos.
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 space-y-3 text-xs">
-              <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-                <span className="font-black text-white uppercase tracking-wider">Estado del Mostrador</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold text-[10px]">
+            <div className={`lg:col-span-5 ${bgCard} border rounded-3xl p-6 space-y-3 text-xs`}>
+              <div className={`flex items-center justify-between border-b ${borderBase} pb-3`}>
+                <span className={`font-black ${textTitle} uppercase tracking-wider`}>Estado del Mostrador</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 font-bold text-[10px]">
                   Respaldo Activo
                 </span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-[#121212] border border-zinc-800 space-y-1">
-                <p className="font-bold text-white">1. Venta cobrada sin señal</p>
-                <p className="text-zinc-400">Se guarda localmente al instante para no demorar al cliente.</p>
+              <div className={`p-3.5 rounded-2xl ${bgInner} border space-y-1`}>
+                <p className={`font-bold ${textTitle}`}>1. Venta cobrada sin señal</p>
+                <p className={textMuted}>Se guarda localmente al instante para no demorar al cliente.</p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-[#121212] border border-zinc-800 space-y-1">
-                <p className="font-bold text-white">2. Vuelve la conexión</p>
-                <p className="text-zinc-400">El sistema sincroniza la información automáticamente.</p>
+              <div className={`p-3.5 rounded-2xl ${bgInner} border space-y-1`}>
+                <p className={`font-bold ${textTitle}`}>2. Vuelve la conexión</p>
+                <p className={textMuted}>El sistema sincroniza la información automáticamente.</p>
               </div>
             </div>
           </div>
         </section>
 
         {/* CÓMO ARRANCÁS EN 3 PASOS */}
-        <section id="como-arrancas" className="py-14 px-4 sm:px-6 border-b border-zinc-800/80">
+        <section id="como-arrancas" className={`py-14 px-4 sm:px-6 border-b ${borderBase}`}>
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-black uppercase tracking-widest text-[#FF4500] inline-flex items-center gap-1.5">
                 <Rocket className="w-3.5 h-3.5" /> Puesta en marcha simple
               </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-white">
+              <h2 className={`text-2xl sm:text-3xl font-black ${textTitle}`}>
                 Cómo arrancás con GEMI sin perder tiempo
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
+              <p className={`text-xs sm:text-sm ${textMuted}`}>
                 Un proceso claro para que pases de planillas o sistemas lentos a operar ordenado en pocos días.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-5 space-y-2">
+              <div className={`${bgCard} border rounded-2xl p-5 space-y-2`}>
                 <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-[#FF4500]/15 text-[#FF4500]">
                   PASO 01
                 </span>
-                <h3 className="text-base font-black text-white pt-1">Elegís plan y rubro</h3>
-                <p className="text-zinc-400 leading-relaxed">
+                <h3 className={`text-base font-black ${textTitle} pt-1`}>Elegís plan y rubro</h3>
+                <p className={`${textMuted} leading-relaxed`}>
                   Definís el plan que mejor se adapta a tu local (Base, Pro o Multisucursal) y el rubro de operación.
                 </p>
               </div>
 
-              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-5 space-y-2">
+              <div className={`${bgCard} border rounded-2xl p-5 space-y-2`}>
                 <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-[#FF4500]/15 text-[#FF4500]">
                   PASO 02
                 </span>
-                <h3 className="text-base font-black text-white pt-1">Configuramos 1 a 1</h3>
-                <p className="text-zinc-400 leading-relaxed">
+                <h3 className={`text-base font-black ${textTitle} pt-1`}>Configuramos 1 a 1</h3>
+                <p className={`${textMuted} leading-relaxed`}>
                   Te acompañamos a cargar catálogo desde Excel, configurar cajas, sucursales, permisos y facturación ARCA.
                 </p>
               </div>
 
-              <div className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl p-5 space-y-2">
+              <div className={`${bgCard} border rounded-2xl p-5 space-y-2`}>
                 <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-[#FF4500]/15 text-[#FF4500]">
                   PASO 03
                 </span>
-                <h3 className="text-base font-black text-white pt-1">Vendés, medís y escalás</h3>
-                <p className="text-zinc-400 leading-relaxed">
+                <h3 className={`text-base font-black ${textTitle} pt-1`}>Vendés, medís y escalás</h3>
+                <p className={`${textMuted} leading-relaxed`}>
                   Operás en el mostrador, organizás tareas del equipo, impulsás promos con GEMI AI y sumás sucursales.
                 </p>
               </div>
@@ -746,10 +772,10 @@ export const LandingView = () => {
               <span className="text-xs font-black uppercase tracking-widest text-[#FF4500]">
                 Ecosistema Todo-en-Uno
               </span>
-              <h2 className="text-2xl sm:text-4xl font-black text-white">
+              <h2 className={`text-2xl sm:text-4xl font-black ${textTitle}`}>
                 Todo lo que otros te venden por separado, acá está conectado
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
+              <p className={`text-xs sm:text-sm ${textMuted}`}>
                 Tocá cada módulo para ver cómo GEMI ordena cada área de tu negocio.
               </p>
             </div>
@@ -771,7 +797,7 @@ export const LandingView = () => {
                     className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       activa
                         ? 'bg-[#FF4500] text-white shadow-lg shadow-[#FF4500]/25'
-                        : 'bg-[#1E1E1E] text-zinc-400 hover:text-white border border-zinc-800'
+                        : `${bgCard} border ${textMuted} hover:${textTitle}`
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -781,35 +807,35 @@ export const LandingView = () => {
               })}
             </div>
 
-            <div className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 md:p-10">
+            <div className={`${bgCard} border rounded-3xl p-6 md:p-10`}>
               {tabActiva === 'pos' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
-                    <h3 className="text-2xl font-black text-white">
+                    <h3 className={`text-2xl font-black ${textTitle}`}>
                       Cobrá en segundos, cargá desde Excel y controlá tu stock sin errores
                     </h3>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
                       Olvidate de anotar ventas en cuadernos o buscar precios en planillas eternas. Importá tu catálogo desde Excel, gestioná talles y colores en indumentaria o insumos y turnos en gastronomía, y cobrá desde computadora, tablet o celular.
                     </p>
-                    <ul className="space-y-2.5 text-xs text-zinc-200">
+                    <ul className={`space-y-2.5 text-xs ${textBody}`}>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Matriz de talles, colores, variantes e importación masiva por planilla.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Matriz de talles, colores, variantes e importación masiva por planilla.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Gestión integrada de señas, reservas, cambios y turnos de caja.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Gestión integrada de señas, reservas, cambios y turnos de caja.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Comprobante digital listo para compartir por WhatsApp.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Comprobante digital listo para compartir por WhatsApp.
                       </li>
                     </ul>
                   </div>
-                  <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-3 text-xs">
-                    <div className="flex justify-between items-center border-b border-zinc-800 pb-2">
-                      <span className="font-bold text-white flex items-center gap-1.5">
+                  <div className={`${bgInner} border rounded-2xl p-5 space-y-3 text-xs`}>
+                    <div className={`flex justify-between items-center border-b ${borderBase} pb-2`}>
+                      <span className={`font-bold ${textTitle} flex items-center gap-1.5`}>
                         <FileSpreadsheet className="w-3.5 h-3.5 text-[#FF4500]" />
                         Stock & Variantes en Tiempo Real
                       </span>
-                      <span className="text-[10px] text-emerald-400 font-bold">Sincronizado</span>
+                      <span className="text-[10px] text-emerald-500 font-bold">Sincronizado</span>
                     </div>
                     <div className="space-y-2">
                       {[
@@ -817,13 +843,13 @@ export const LandingView = () => {
                         { prenda: 'Remera Boxy Heavy · Negro', s: 8, m: 12, l: 6, xl: 3 },
                         { prenda: 'Jean Baggy 90s · Azul', s: 2, m: 5, l: 4, xl: 1 },
                       ].map((fila, idx) => (
-                        <div key={idx} className="p-3 rounded-xl bg-[#1E1E1E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <span className="font-bold text-zinc-200">{fila.prenda}</span>
+                        <div key={idx} className={`p-3 rounded-xl ${bgCard} border flex flex-col sm:flex-row sm:items-center justify-between gap-2`}>
+                          <span className={`font-bold ${textBody}`}>{fila.prenda}</span>
                           <div className="flex gap-1.5 font-mono text-[11px]">
-                            <span className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300">S:{fila.s}</span>
-                            <span className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300">M:{fila.m}</span>
-                            <span className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300">L:{fila.l}</span>
-                            <span className="px-2 py-0.5 rounded bg-zinc-900 text-[#FF4500] font-bold">XL:{fila.xl}</span>
+                            <span className={`px-2 py-0.5 rounded ${bgInner} border ${textBody}`}>S:{fila.s}</span>
+                            <span className={`px-2 py-0.5 rounded ${bgInner} border ${textBody}`}>M:{fila.m}</span>
+                            <span className={`px-2 py-0.5 rounded ${bgInner} border ${textBody}`}>L:{fila.l}</span>
+                            <span className={`px-2 py-0.5 rounded ${bgInner} border text-[#FF4500] font-bold`}>XL:{fila.xl}</span>
                           </div>
                         </div>
                       ))}
@@ -835,33 +861,33 @@ export const LandingView = () => {
               {tabActiva === 'control' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
-                    <h3 className="text-2xl font-black text-white">
+                    <h3 className={`text-2xl font-black ${textTitle}`}>
                       Delegá el mostrador con roles, permisos y control total
                     </h3>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
                       Definí permisos claros por usuario, controlá cada apertura y cierre de caja, emití comprobantes electrónicos y registrá cada acción clave con trazabilidad.
                     </p>
-                    <ul className="space-y-2.5 text-xs text-zinc-200">
+                    <ul className={`space-y-2.5 text-xs ${textBody}`}>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Facturación Electrónica ARCA integrada con CAE y QR.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Facturación Electrónica ARCA integrada con CAE y QR.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Arqueo de caja ciego al cerrar cada turno.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Arqueo de caja ciego al cerrar cada turno.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> PIN de autorización de administrador y control de accesos por rol.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> PIN de autorización de administrador y control de accesos por rol.
                       </li>
                     </ul>
                   </div>
-                  <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-2.5 text-xs">
-                    <p className="font-bold text-white border-b border-zinc-800 pb-2">Bitácora de Auditoría en Vivo</p>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E]">
-                      <span className="text-[10px] font-black text-emerald-400 uppercase">Factura C Emitida · ARCA</span>
-                      <p className="text-zinc-300 mt-0.5">Comprobante 0001-00000412 autorizado con CAE al instante.</p>
+                  <div className={`${bgInner} border rounded-2xl p-5 space-y-2.5 text-xs`}>
+                    <p className={`font-bold ${textTitle} border-b ${borderBase} pb-2`}>Bitácora de Auditoría en Vivo</p>
+                    <div className={`p-3 rounded-xl ${bgCard} border`}>
+                      <span className="text-[10px] font-black text-emerald-500 uppercase">Factura C Emitida · ARCA</span>
+                      <p className={`${textBody} mt-0.5`}>Comprobante 0001-00000412 autorizado con CAE al instante.</p>
                     </div>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E]">
+                    <div className={`p-3 rounded-xl ${bgCard} border`}>
                       <span className="text-[10px] font-black text-[#FF4500] uppercase">Control de Permisos</span>
-                      <p className="text-zinc-300 mt-0.5">Costos y márgenes ocultos automáticamente para perfiles de vendedor.</p>
+                      <p className={`${textBody} mt-0.5`}>Costos y márgenes ocultos automáticamente para perfiles de vendedor.</p>
                     </div>
                   </div>
                 </div>
@@ -870,40 +896,40 @@ export const LandingView = () => {
               {tabActiva === 'multi' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
-                    <h3 className="text-2xl font-black text-white">
+                    <h3 className={`text-2xl font-black ${textTitle}`}>
                       Conectá todos tus locales, depósitos y canales online
                     </h3>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
                       Consultá desde el mostrador si un ítem está disponible en otra sucursal, enviá mercadería con remitos digitales y mantené tu tienda online / web sincronizada.
                     </p>
-                    <ul className="space-y-2.5 text-xs text-zinc-200">
+                    <ul className={`space-y-2.5 text-xs ${textBody}`}>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Stock por sucursal y traspasos entre locales con remito.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Stock por sucursal y traspasos entre locales con remito.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Sincronización con tienda online / e-commerce para evitar cruces de stock.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Sincronización con tienda online / e-commerce para evitar cruces de stock.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Ranking de ventas y rentabilidad comparada por tienda.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Ranking de ventas y rentabilidad comparada por tienda.
                       </li>
                     </ul>
                   </div>
-                  <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-3 text-xs">
-                    <p className="font-bold text-white border-b border-zinc-800 pb-2 flex items-center gap-1.5">
+                  <div className={`${bgInner} border rounded-2xl p-5 space-y-3 text-xs`}>
+                    <p className={`font-bold ${textTitle} border-b ${borderBase} pb-2 flex items-center gap-1.5`}>
                       <Globe className="w-3.5 h-3.5 text-[#FF4500]" />
                       Sucursales & Canales Conectados
                     </p>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E] flex justify-between items-center">
-                      <span>Sucursal Centro</span>
-                      <span className="font-bold text-emerald-400">124 unidades · Caja Abierta</span>
+                    <div className={`p-3 rounded-xl ${bgCard} border flex justify-between items-center`}>
+                      <span className={textTitle}>Sucursal Centro</span>
+                      <span className="font-bold text-emerald-500">124 unidades · Caja Abierta</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E] flex justify-between items-center">
-                      <span>Sucursal / Local Gastronómico</span>
+                    <div className={`p-3 rounded-xl ${bgCard} border flex justify-between items-center`}>
+                      <span className={textTitle}>Sucursal / Local Gastronómico</span>
                       <span className="font-bold text-[#FF4500]">Turno Activo · Stock al día</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E] flex justify-between items-center">
-                      <span>Tienda Online / Web</span>
-                      <span className="font-bold text-zinc-300">Catálogo sincronizado</span>
+                    <div className={`p-3 rounded-xl ${bgCard} border flex justify-between items-center`}>
+                      <span className={textTitle}>Tienda Online / Web</span>
+                      <span className={`font-bold ${textMuted}`}>Catálogo sincronizado</span>
                     </div>
                   </div>
                 </div>
@@ -912,40 +938,40 @@ export const LandingView = () => {
               {tabActiva === 'agenda' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-4">
-                    <h3 className="text-2xl font-black text-white">
+                    <h3 className={`text-2xl font-black ${textTitle}`}>
                       Calendario operativo, tareas del equipo y capacitaciones en un solo lugar
                     </h3>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
                       Dejá de usar varias aplicaciones sueltas para organizar tu día. Asigná tareas a tu equipo, agendá vencimientos y pagos, y accedé a capacitaciones en video según tu rubro.
                     </p>
-                    <ul className="space-y-2.5 text-xs text-zinc-200">
+                    <ul className={`space-y-2.5 text-xs ${textBody}`}>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Checklist diario de tareas para apertura, turno y cierre.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Checklist diario de tareas para apertura, turno y cierre.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Calendario de vencimientos, pagos a proveedores y fechas clave.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Calendario de vencimientos, pagos a proveedores y fechas clave.
                       </li>
                       <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#FF4500]" /> Capacitaciones por rubro (Indumentaria y Gastronomía) y campañas con GEMI AI.
+                        <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0" /> Capacitaciones por rubro (Indumentaria y Gastronomía) y campañas con GEMI AI.
                       </li>
                     </ul>
                   </div>
-                  <div className="bg-[#121212] border border-zinc-800 rounded-2xl p-5 space-y-2.5 text-xs">
-                    <p className="font-bold text-white border-b border-zinc-800 pb-2 flex items-center gap-1.5">
+                  <div className={`${bgInner} border rounded-2xl p-5 space-y-2.5 text-xs`}>
+                    <p className={`font-bold ${textTitle} border-b ${borderBase} pb-2 flex items-center gap-1.5`}>
                       <UtensilsCrossed className="w-3.5 h-3.5 text-[#FF4500]" />
                       Agenda Operativa del Día
                     </p>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E] flex items-center justify-between">
-                      <span>✓ Controlar ingreso de mercadería / insumos</span>
-                      <span className="text-[10px] text-emerald-400 font-bold">Completado</span>
+                    <div className={`p-3 rounded-xl ${bgCard} border flex items-center justify-between`}>
+                      <span className={textBody}>✓ Controlar ingreso de mercadería / insumos</span>
+                      <span className="text-[10px] text-emerald-500 font-bold">Completado</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E] flex items-center justify-between">
-                      <span>• Vencimiento pago proveedor / servicio</span>
+                    <div className={`p-3 rounded-xl ${bgCard} border flex items-center justify-between`}>
+                      <span className={textBody}>• Vencimiento pago proveedor / servicio</span>
                       <span className="text-[10px] text-[#FF4500] font-bold">Hoy</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-[#1E1E1E] flex items-center justify-between">
-                      <span>• Capacitación del equipo y promo del finde</span>
-                      <span className="text-[10px] text-zinc-400 font-bold">Programado</span>
+                    <div className={`p-3 rounded-xl ${bgCard} border flex items-center justify-between`}>
+                      <span className={textBody}>• Capacitación del equipo y promo del finde</span>
+                      <span className={`text-[10px] ${textMuted} font-bold`}>Programado</span>
                     </div>
                   </div>
                 </div>
@@ -955,7 +981,7 @@ export const LandingView = () => {
         </section>
 
         {/* APARTADO DE PLANES CON PROMO 50% OFF */}
-        <section id="planes" className="py-16 md:py-24 px-4 sm:px-6 bg-[#181818] border-y border-zinc-800/80">
+        <section id="planes" className={`py-16 md:py-24 px-4 sm:px-6 ${bgAlt} border-y`}>
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-3">
               {MOSTRAR_DESCUENTO_50 && (
@@ -963,10 +989,10 @@ export const LandingView = () => {
                   <Flame className="w-3.5 h-3.5" /> 50% OFF Especial Lanzamiento
                 </div>
               )}
-              <h2 className="text-2xl sm:text-4xl font-black text-white">
+              <h2 className={`text-2xl sm:text-4xl font-black ${textTitle}`}>
                 Planes pensados para crecer con vos
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
+              <p className={`text-xs sm:text-sm ${textMuted}`}>
                 Elegí tu plan para indumentaria o gastronomía y aprovechá el 50% OFF promocional con acompañamiento 1 a 1.
               </p>
             </div>
@@ -979,13 +1005,13 @@ export const LandingView = () => {
                     key={plan.id}
                     className={`rounded-3xl p-6 border flex flex-col justify-between space-y-6 transition-all ${
                       plan.destacado
-                        ? 'bg-[#1E1E1E] border-[#FF4500] shadow-xl shadow-[#FF4500]/15'
-                        : 'bg-[#1E1E1E]/80 border-zinc-800 hover:border-zinc-700'
+                        ? `${bgCard} border-[#FF4500] shadow-xl shadow-[#FF4500]/15`
+                        : `${bgCard} hover:border-[#FF4500]/40`
                     }`}
                   >
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-black text-lg text-white">{plan.nombre}</h3>
+                        <h3 className={`font-black text-lg ${textTitle}`}>{plan.nombre}</h3>
                         <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FF4500]/15 text-[#FF4500] border border-[#FF4500]/30">
                           {plan.destacado ? 'Más elegido · 50% OFF' : '50% OFF'}
                         </span>
@@ -993,26 +1019,26 @@ export const LandingView = () => {
 
                       <div className="space-y-0.5">
                         {MOSTRAR_DESCUENTO_50 && (
-                          <span className="text-xs font-mono line-through text-zinc-500 block">
+                          <span className={`text-xs font-mono line-through ${textMuted} block`}>
                             ${plan.precioRegular.toLocaleString('es-AR')}/mes
                           </span>
                         )}
                         <div className="flex items-baseline gap-1.5">
-                          <span className="text-3xl font-black text-white font-mono">
+                          <span className={`text-3xl font-black ${textTitle} font-mono`}>
                             ${(MOSTRAR_DESCUENTO_50 ? precioPromo : plan.precioRegular).toLocaleString('es-AR')}
                           </span>
-                          <span className="text-xs text-zinc-400">/mes</span>
+                          <span className={`text-xs ${textMuted}`}>/mes</span>
                           {MOSTRAR_DESCUENTO_50 && (
-                            <span className="text-[11px] font-black text-emerald-400 ml-1">
+                            <span className="text-[11px] font-black text-emerald-500 ml-1">
                               Ahorrás ${(plan.precioRegular - precioPromo).toLocaleString('es-AR')}
                             </span>
                           )}
                         </div>
                       </div>
 
-                      <p className="text-xs text-zinc-400 leading-relaxed">{plan.subtitulo}</p>
+                      <p className={`text-xs ${textMuted} leading-relaxed`}>{plan.subtitulo}</p>
 
-                      <ul className="space-y-2.5 pt-3 border-t border-zinc-800/80 text-xs text-zinc-200">
+                      <ul className={`space-y-2.5 pt-3 border-t ${borderBase} text-xs ${textBody}`}>
                         {plan.items.map((item) => (
                           <li key={item} className="flex items-start gap-2">
                             <CheckCircle2 className="w-4 h-4 text-[#FF4500] shrink-0 mt-0.5" />
@@ -1027,6 +1053,8 @@ export const LandingView = () => {
                       className={`w-full py-3.5 rounded-xl font-black text-xs text-center uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 ${
                         plan.destacado
                           ? 'bg-[#FF4500] hover:bg-[#ff571a] text-white shadow-lg shadow-[#FF4500]/20'
+                          : esClaro
+                          ? 'bg-slate-900 hover:bg-slate-800 text-white'
                           : 'bg-zinc-800 hover:bg-zinc-700 text-white'
                       }`}
                     >
@@ -1040,52 +1068,52 @@ export const LandingView = () => {
         </section>
 
         {/* ACOMPAÑAMIENTO 1 A 1 */}
-        <section id="acompanamiento" className="py-16 px-4 sm:px-6 border-b border-zinc-800/80">
+        <section id="acompanamiento" className={`py-16 px-4 sm:px-6 border-b ${borderBase}`}>
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#FF4500]">
                 <Headphones className="w-4 h-4" /> Nuestro compromiso real
               </span>
-              <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+              <h2 className={`text-2xl sm:text-4xl font-black ${textTitle} leading-tight`}>
                 Un acompañamiento 1 a 1 único. Nunca te dejamos solo.
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <p className={`text-xs sm:text-sm ${textBody} leading-relaxed`}>
                 Sabemos lo frustrante que es contratar un software y que te manden a leer manuales o hablar con un bot. En <strong>GEMI</strong> trabajamos mano a mano con vos desde el primer minuto, tanto en indumentaria como en gastronomía.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                <div className="bg-[#1E1E1E] border border-zinc-800 p-4 rounded-2xl">
+                <div className={`${bgCard} border p-4 rounded-2xl`}>
                   <span className="text-lg font-black text-[#FF4500]">01</span>
-                  <h4 className="font-bold text-white text-xs mt-1">Migración Asistida</h4>
-                  <p className="text-[11px] text-zinc-400 mt-1">
+                  <h4 className={`font-bold ${textTitle} text-xs mt-1`}>Migración Asistida</h4>
+                  <p className={`text-[11px] ${textMuted} mt-1`}>
                     Te ayudamos a importar tu catálogo, stock y precios sin perder tiempo.
                   </p>
                 </div>
-                <div className="bg-[#1E1E1E] border border-zinc-800 p-4 rounded-2xl">
+                <div className={`${bgCard} border p-4 rounded-2xl`}>
                   <span className="text-lg font-black text-[#FF4500]">02</span>
-                  <h4 className="font-bold text-white text-xs mt-1">Puesta a Punto</h4>
-                  <p className="text-[11px] text-zinc-400 mt-1">
+                  <h4 className={`font-bold ${textTitle} text-xs mt-1`}>Puesta a Punto</h4>
+                  <p className={`text-[11px] ${textMuted} mt-1`}>
                     Configuramos tus sucursales, roles, rubro y facturación ARCA junto a vos.
                   </p>
                 </div>
-                <div className="bg-[#1E1E1E] border border-zinc-800 p-4 rounded-2xl">
+                <div className={`${bgCard} border p-4 rounded-2xl`}>
                   <span className="text-lg font-black text-[#FF4500]">03</span>
-                  <h4 className="font-bold text-white text-xs mt-1">Soporte Directo</h4>
-                  <p className="text-[11px] text-zinc-400 mt-1">
+                  <h4 className={`font-bold ${textTitle} text-xs mt-1`}>Soporte Directo</h4>
+                  <p className={`text-[11px] ${textMuted} mt-1`}>
                     Contacto humano directo para resolver dudas y acompañar el crecimiento del local.
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-[#1E1E1E] border border-[#FF4500]/30 rounded-3xl p-6 sm:p-8 space-y-4 shadow-2xl">
+            <div className={`lg:col-span-5 ${bgCard} border border-[#FF4500]/40 rounded-3xl p-6 sm:p-8 space-y-4 shadow-2xl`}>
               <div className="flex items-center gap-3">
                 <img src="/logo-gemi.jpeg" alt="GEMI" className="h-10 w-auto rounded-lg" />
                 <div>
-                  <p className="font-black text-white text-sm">Tu Guía Personalizada</p>
+                  <p className={`font-black ${textTitle} text-sm`}>Tu Guía Personalizada</p>
                   <p className="text-[11px] text-[#FF4500] font-bold">Incluida en todos los planes</p>
                 </div>
               </div>
-              <p className="text-xs text-zinc-300 leading-relaxed">
+              <p className={`text-xs ${textBody} leading-relaxed`}>
                 "Toda la gestión de tu negocio en un mismo lugar. Tu inteligencia artificial personalizada y un acompañamiento 1 a 1 único."
               </p>
               <Link
@@ -1099,16 +1127,16 @@ export const LandingView = () => {
         </section>
 
         {/* CONOCÉ A NOSOTROS 3 */}
-        <section id="nosotros" className="py-16 md:py-20 px-4 sm:px-6 bg-[#181818] border-b border-zinc-800/80">
+        <section id="nosotros" className={`py-16 md:py-20 px-4 sm:px-6 ${bgAlt} border-b`}>
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-black uppercase tracking-widest text-[#FF4500] inline-flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5" /> Quiénes estamos detrás
               </span>
-              <h2 className="text-2xl sm:text-4xl font-black text-white">
+              <h2 className={`text-2xl sm:text-4xl font-black ${textTitle}`}>
                 Conocé a nosotros 3
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
+              <p className={`text-xs sm:text-sm ${textMuted}`}>
                 Ignacio, Juan Manuel y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
@@ -1117,18 +1145,18 @@ export const LandingView = () => {
               {EQUIPO_GEMI.map((miembro) => (
                 <div
                   key={miembro.nombre}
-                  className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 space-y-4 hover:border-[#FF4500]/40 transition-colors"
+                  className={`${bgCard} border rounded-3xl p-6 space-y-4 hover:border-[#FF4500]/40 transition-colors`}
                 >
                   <div className="flex items-center gap-3.5">
                     <div className="w-12 h-12 rounded-2xl bg-[#FF4500]/15 border border-[#FF4500]/30 flex items-center justify-center font-black text-sm text-[#FF4500] shrink-0">
                       {miembro.iniciales}
                     </div>
                     <div>
-                      <h3 className="font-black text-white text-base">{miembro.nombre}</h3>
+                      <h3 className={`font-black ${textTitle} text-base`}>{miembro.nombre}</h3>
                       <p className="text-[11px] font-bold text-[#FF4500]">{miembro.rol}</p>
                     </div>
                   </div>
-                  <p className="text-xs text-zinc-400 leading-relaxed">{miembro.bio}</p>
+                  <p className={`text-xs ${textMuted} leading-relaxed`}>{miembro.bio}</p>
                 </div>
               ))}
             </div>
@@ -1139,18 +1167,18 @@ export const LandingView = () => {
         <section id="comparativa" className="py-16 md:py-24 px-4 sm:px-6">
           <div className="max-w-4xl mx-auto space-y-8">
             <div className="text-center space-y-2">
-              <h2 className="text-2xl sm:text-3xl font-black text-white">
+              <h2 className={`text-2xl sm:text-3xl font-black ${textTitle}`}>
                 ¿Por qué elegir GEMI frente a los sistemas tradicionales?
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
+              <p className={`text-xs sm:text-sm ${textMuted}`}>
                 Compará lo que obtenés en un solo lugar sin pagar módulos extra ni sufrir soporte lento.
               </p>
             </div>
 
-            <div className="bg-[#1E1E1E] border border-zinc-800 rounded-3xl overflow-hidden text-xs">
-              <div className="grid grid-cols-12 bg-[#121212] border-b border-zinc-800 p-4 font-black">
-                <div className="col-span-6 text-zinc-400">Característica</div>
-                <div className="col-span-3 text-center text-zinc-500">Sistemas Tradicionales</div>
+            <div className={`${bgCard} border rounded-3xl overflow-hidden text-xs`}>
+              <div className={`grid grid-cols-12 ${bgInner} border-b p-4 font-black`}>
+                <div className={`col-span-6 ${textMuted}`}>Característica</div>
+                <div className={`col-span-3 text-center ${textMuted}`}>Sistemas Tradicionales</div>
                 <div className="col-span-3 text-center text-[#FF4500]">GEMI Software</div>
               </div>
 
@@ -1164,14 +1192,14 @@ export const LandingView = () => {
               ].map((row, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-12 items-center p-4 border-b border-zinc-800/60 last:border-b-0 hover:bg-zinc-900/40"
+                  className={`grid grid-cols-12 items-center p-4 border-b ${borderBase} last:border-b-0`}
                 >
-                  <div className="col-span-6 font-semibold text-zinc-200">{row.feat}</div>
+                  <div className={`col-span-6 font-semibold ${textBody}`}>{row.feat}</div>
                   <div className="col-span-3 flex justify-center">
                     {row.trad ? (
-                      <Check className="w-4 h-4 text-zinc-500" />
+                      <Check className={`w-4 h-4 ${textMuted}`} />
                     ) : (
-                      <X className="w-4 h-4 text-zinc-700" />
+                      <X className="w-4 h-4 text-slate-400" />
                     )}
                   </div>
                   <div className="col-span-3 flex justify-center">
@@ -1186,9 +1214,9 @@ export const LandingView = () => {
         </section>
 
         {/* PREGUNTAS FRECUENTES */}
-        <section className="py-12 px-4 sm:px-6 bg-[#181818] border-t border-zinc-800/80">
+        <section className={`py-12 px-4 sm:px-6 ${bgAlt} border-t`}>
           <div className="max-w-3xl mx-auto space-y-6">
-            <h2 className="text-xl sm:text-2xl font-black text-white text-center">
+            <h2 className={`text-xl sm:text-2xl font-black ${textTitle} text-center`}>
               Preguntas Frecuentes
             </h2>
 
@@ -1198,12 +1226,12 @@ export const LandingView = () => {
                 return (
                   <div
                     key={idx}
-                    className="bg-[#1E1E1E] border border-zinc-800 rounded-2xl overflow-hidden"
+                    className={`${bgCard} border rounded-2xl overflow-hidden`}
                   >
                     <button
                       type="button"
                       onClick={() => setFaqAbierta(abierta ? null : idx)}
-                      className="w-full p-4 text-left flex items-center justify-between gap-4 text-xs sm:text-sm font-bold text-white cursor-pointer"
+                      className={`w-full p-4 text-left flex items-center justify-between gap-4 text-xs sm:text-sm font-bold ${textTitle} cursor-pointer`}
                     >
                       <span>{faq.pregunta}</span>
                       <ChevronDown
@@ -1213,7 +1241,7 @@ export const LandingView = () => {
                       />
                     </button>
                     {abierta && (
-                      <div className="px-4 pb-4 text-xs text-zinc-400 leading-relaxed border-t border-zinc-800/60 pt-3">
+                      <div className={`px-4 pb-4 text-xs ${textMuted} leading-relaxed border-t ${borderBase} pt-3`}>
                         {faq.respuesta}
                       </div>
                     )}
@@ -1225,17 +1253,17 @@ export const LandingView = () => {
         </section>
 
         {/* CONTACTANOS */}
-        <section id="contacto" className="py-16 px-4 sm:px-6 border-t border-zinc-800 bg-[#121212]">
+        <section id="contacto" className={`py-16 px-4 sm:px-6 border-t ${borderBase}`}>
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-5">
               <div className="space-y-2">
                 <span className="text-xs font-black uppercase tracking-widest text-[#FF4500]">
                   Contactanos
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-black text-white">
+                <h2 className={`text-2xl sm:text-3xl font-black ${textTitle}`}>
                   Hablemos sobre tu local
                 </h2>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
                   Escribinos por el canal que te resulte más cómodo para coordinar una demo, consultar por el 50% OFF o arrancar con acompañamiento 1 a 1.
                 </p>
               </div>
@@ -1245,12 +1273,12 @@ export const LandingView = () => {
                   href={whatsappLink || '#contacto'}
                   target={whatsappLink ? '_blank' : undefined}
                   rel={whatsappLink ? 'noreferrer' : undefined}
-                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-emerald-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                  className={`${bgCard} border hover:border-emerald-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors`}
                 >
-                  <MessageCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <MessageCircle className="w-5 h-5 text-emerald-500 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-black text-white">WhatsApp</p>
-                    <p className="text-[11px] text-zinc-400 truncate">
+                    <p className={`font-black ${textTitle}`}>WhatsApp</p>
+                    <p className={`text-[11px] ${textMuted} truncate`}>
                       {WHATSAPP_COMERCIAL || 'Consultar por WhatsApp'}
                     </p>
                   </div>
@@ -1258,12 +1286,12 @@ export const LandingView = () => {
 
                 <a
                   href={`mailto:${EMAIL_CONTACTO}`}
-                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                  className={`${bgCard} border hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors`}
                 >
                   <Mail className="w-5 h-5 text-[#FF4500] shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-black text-white">Email</p>
-                    <p className="text-[11px] text-zinc-400 truncate">{EMAIL_CONTACTO}</p>
+                    <p className={`font-black ${textTitle}`}>Email</p>
+                    <p className={`text-[11px] ${textMuted} truncate`}>{EMAIL_CONTACTO}</p>
                   </div>
                 </a>
 
@@ -1271,14 +1299,14 @@ export const LandingView = () => {
                   href={INSTAGRAM_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                  className={`${bgCard} border hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors`}
                 >
-                  <Share2 className="w-5 h-5 text-pink-400 shrink-0" />
+                  <Share2 className="w-5 h-5 text-pink-500 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-black text-white flex items-center gap-1">
-                      Instagram <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    <p className={`font-black ${textTitle} flex items-center gap-1`}>
+                      Instagram <ExternalLink className={`w-3 h-3 ${textMuted}`} />
                     </p>
-                    <p className="text-[11px] text-zinc-400 truncate">@gemisoftware</p>
+                    <p className={`text-[11px] ${textMuted} truncate`}>@gemisoftware</p>
                   </div>
                 </a>
 
@@ -1286,14 +1314,14 @@ export const LandingView = () => {
                   href={FACEBOOK_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="bg-[#1E1E1E] border border-zinc-800 hover:border-sky-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors"
+                  className={`${bgCard} border hover:border-sky-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors`}
                 >
-                  <Globe className="w-5 h-5 text-sky-400 shrink-0" />
+                  <Globe className="w-5 h-5 text-sky-500 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-black text-white flex items-center gap-1">
-                      Facebook <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    <p className={`font-black ${textTitle} flex items-center gap-1`}>
+                      Facebook <ExternalLink className={`w-3 h-3 ${textMuted}`} />
                     </p>
-                    <p className="text-[11px] text-zinc-400 truncate">GEMI Software</p>
+                    <p className={`text-[11px] ${textMuted} truncate`}>GEMI Software</p>
                   </div>
                 </a>
               </div>
@@ -1301,29 +1329,29 @@ export const LandingView = () => {
 
             <form
               onSubmit={handleEnviarContacto}
-              className="lg:col-span-7 bg-[#1E1E1E] border border-zinc-800 rounded-3xl p-6 sm:p-8 space-y-4 text-xs"
+              className={`lg:col-span-7 ${bgCard} border rounded-3xl p-6 sm:p-8 space-y-4 text-xs`}
             >
-              <h3 className="font-black text-base text-white">Mandanos un mensaje rápido</h3>
+              <h3 className={`font-black text-base ${textTitle}`}>Mandanos un mensaje rápido</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-zinc-400 mb-1">Tu nombre o marca</label>
+                  <label className={`block font-bold ${textMuted} mb-1`}>Tu nombre o marca</label>
                   <input
                     type="text"
                     required
                     placeholder="Ej. Lucas / Local Centro"
                     value={nombreContacto}
                     onChange={(e) => setNombreContacto(e.target.value)}
-                    className="w-full bg-[#121212] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-[#FF4500]"
+                    className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-zinc-400 mb-1">Tipo de local / rubro</label>
+                  <label className={`block font-bold ${textMuted} mb-1`}>Tipo de local / rubro</label>
                   <select
                     value={rubroContacto}
                     onChange={(e) => setRubroContacto(e.target.value as any)}
-                    className="w-full bg-[#121212] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-[#FF4500]"
+                    className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                   >
                     <option value="Indumentaria">Indumentaria</option>
                     <option value="Gastronomía">Gastronomía</option>
@@ -1333,23 +1361,23 @@ export const LandingView = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-zinc-400 mb-1">¿En qué te podemos ayudar?</label>
+                <label className={`block font-bold ${textMuted} mb-1`}>¿En qué te podemos ayudar?</label>
                 <textarea
                   rows={3}
                   placeholder="Contanos cuántas sucursales tenés, si querés el 50% OFF o qué necesitás ordenar..."
                   value={mensajeContacto}
                   onChange={(e) => setMensajeContacto(e.target.value)}
-                  className="w-full bg-[#121212] border border-zinc-700 rounded-xl p-3.5 text-white focus:outline-none focus:border-[#FF4500]"
+                  className={`w-full ${bgInner} border rounded-xl p-3.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                 />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 {enviadoContacto ? (
-                  <span className="text-emerald-400 font-bold">
+                  <span className="text-emerald-500 font-bold">
                     ✓ ¡Listo! Se abrió tu canal de contacto con el mensaje preparado.
                   </span>
                 ) : (
-                  <span className="text-zinc-400">
+                  <span className={textMuted}>
                     Respuesta directa y acompañamiento 1 a 1.
                   </span>
                 )}
@@ -1367,7 +1395,7 @@ export const LandingView = () => {
       </main>
 
       {/* FOOTER */}
-      <footer className="border-t border-zinc-800 bg-[#121212] py-8 px-4 sm:px-6 text-xs text-zinc-500">
+      <footer className={`border-t ${borderBase} py-8 px-4 sm:px-6 text-xs ${textMuted}`}>
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
@@ -1377,19 +1405,19 @@ export const LandingView = () => {
             >
               <img src="/logo-gemi.jpeg" alt="GEMI Software" className="h-8 w-auto rounded" />
             </Link>
-            <span className="hidden md:inline text-zinc-400">
+            <span className="hidden md:inline">
               · Toda la gestión de tu negocio en un mismo lugar.
             </span>
           </div>
 
           <div className="flex items-center gap-5">
-            <Link to="/terminos" className="hover:text-zinc-300 transition-colors">
+            <Link to="/terminos" className={`hover:${textTitle} transition-colors`}>
               Términos y Condiciones
             </Link>
-            <Link to="/privacidad" className="hover:text-zinc-300 transition-colors">
+            <Link to="/privacidad" className={`hover:${textTitle} transition-colors`}>
               Política de Privacidad
             </Link>
-            <Link to="/login" className="hover:text-zinc-300 transition-colors">
+            <Link to="/login" className={`hover:${textTitle} transition-colors`}>
               Acceso Clientes
             </Link>
           </div>
