@@ -45,20 +45,20 @@ const MOSTRAR_DESCUENTO_50: boolean = true;
 const EQUIPO_GEMI = [
   {
     nombre: 'Ignacio',
-    rol: 'Producto, Tecnología & GEMI AI',
-    bio: 'Arquitectura del sistema, POS, automatizaciones, IA y experiencia de uso en el local.',
+    rol: 'Ingeniero en Sistemas · Producto, Tecnología & GEMI AI',
+    bio: 'Ingeniero en sistemas a cargo del desarrollo de GEMI, el punto de venta y las herramientas de inteligencia artificial. Su trabajo es que el sistema sea simple, rápido y seguro de usar todos los días, evitando complicaciones técnicas tanto para quien maneja el negocio como para quienes atienden en el mostrador.',
     iniciales: 'IG'
   },
   {
-    nombre: 'Juan Manuel',
-    rol: 'Operaciones, Implementación & Rubros',
-    bio: 'Acompañamiento 1 a 1, puesta a punto de locales, migración de datos y adaptación operativa.',
+    nombre: 'Juan Martín',
+    rol: 'Empresario del Rubro Textil · Operaciones, Implementación & Rubros',
+    bio: 'Dueño de marca de indumentaria con experiencia directa en el día a día del local, el manejo de mercadería, talles, turnos y atención al público. Acompaña paso a paso a cada comercio para que el sistema se adapte a la realidad de la calle y no al revés.',
     iniciales: 'JM'
   },
   {
     nombre: 'Giuliano',
-    rol: 'Customer Success, Comercial & Crecimiento',
-    bio: 'Soporte cercano a cada comercio, onboarding de equipos y expansión de marcas y sucursales.',
+    rol: 'Licenciado en Marketing · Atención, Onboarding & Crecimiento',
+    bio: 'Licenciado en marketing enfocado en acompañar a cada cliente desde el primer día, ordenar la puesta en marcha del equipo y ayudar a que el negocio venda más y crezca con claridad. Está cerca de cada comercio para escuchar dudas, guiar los primeros pasos y acompañar la expansión de nuevas sucursales.',
     iniciales: 'GI'
   }
 ];
@@ -292,7 +292,7 @@ export const LandingView = () => {
               Planes (50% OFF)
             </a>
             <a href="#nosotros" className={`hover:${textTitle} transition-colors`}>
-              Nosotros
+              Conocenos
             </a>
             <a href="#contacto" className={`hover:${textTitle} transition-colors`}>
               Contactanos
@@ -1126,7 +1126,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* CONOCÉ A NOSOTROS 3 */}
+        {/* SECCIÓN CONOCENOS */}
         <section id="nosotros" className={`py-16 md:py-20 px-4 sm:px-6 ${bgAlt} border-b`}>
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -1134,10 +1134,10 @@ export const LandingView = () => {
                 <Users className="w-3.5 h-3.5" /> Quiénes estamos detrás
               </span>
               <h2 className={`text-2xl sm:text-4xl font-black ${textTitle}`}>
-                Conocé a nosotros 3
+                Conocenos
               </h2>
               <p className={`text-xs sm:text-sm ${textMuted}`}>
-                Ignacio, Juan Manuel y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
+                Ignacio, Juan Martín y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
 
