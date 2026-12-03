@@ -63,6 +63,9 @@ const PRESETS_PLAN: Record<
   {
     label: string;
     nombrePlan: string;
+    precioMensual: number;
+    instalacion: number;
+    primerMes: number;
     limite_usuarios: number;
     modulo_ia: boolean;
     modulo_traspasos: boolean;
@@ -75,6 +78,9 @@ const PRESETS_PLAN: Record<
   base: {
     label: 'Base',
     nombrePlan: 'Plan Base',
+    precioMensual: 55000,
+    instalacion: 40000,
+    primerMes: 90000,
     limite_usuarios: 2,
     modulo_ia: false,
     modulo_traspasos: false,
@@ -84,8 +90,11 @@ const PRESETS_PLAN: Record<
     cursos_libre_eleccion: false
   },
   pro: {
-    label: 'Pro',
-    nombrePlan: 'Plan Pro',
+    label: 'Premium + IA',
+    nombrePlan: 'Plan Premium + IA',
+    precioMensual: 110000,
+    instalacion: 55000,
+    primerMes: 165000,
     limite_usuarios: 999,
     modulo_ia: true,
     modulo_traspasos: false,
@@ -97,6 +106,9 @@ const PRESETS_PLAN: Record<
   multisucursal: {
     label: 'Multisucursal',
     nombrePlan: 'Plan Multisucursal',
+    precioMensual: 170000,
+    instalacion: 70000,
+    primerMes: 240000,
     limite_usuarios: 999,
     modulo_ia: true,
     modulo_traspasos: true,
@@ -296,7 +308,6 @@ export const SuperAdminView = () => {
     cargarTodo();
   }, []);
 
-  // Sonido en tiempo real cuando llega una nueva petición/mejora, interés en anuncio o consulta externa
   useEffect(() => {
     const canalPeticiones = supabase
       .channel('gemi-superadmin-peticiones')
@@ -369,6 +380,7 @@ export const SuperAdminView = () => {
       ...editando,
       plan_tier: tier,
       nombre_plan: preset.nombrePlan,
+      precio_mensual: preset.precioMensual,
       limite_usuarios: preset.limite_usuarios,
       modulo_ia: preset.modulo_ia,
       modulo_traspasos: preset.modulo_traspasos,
@@ -833,7 +845,7 @@ export const SuperAdminView = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Gestión de planes (Base, Pro, Multisucursal), rubros, consultas externas, cursos MP4, importación masiva, e-commerce y ARCA.
+            Planes: Base ($55.000/mes · Inst. $40.000 · 1° mes $90.000) · Premium + IA ($110.000/mes · Inst. $55.000 · 1° mes $165.000) · Multisucursal ($170.000/mes · Inst. $70.000 · 1° mes $240.000).
           </p>
         </div>
 
@@ -989,7 +1001,7 @@ export const SuperAdminView = () => {
                 emp.plan_tier === 'multisucursal'
                   ? 'Multisucursal'
                   : emp.plan_tier === 'pro'
-                  ? 'Pro'
+                  ? 'Premium + IA'
                   : 'Base';
 
               return (
@@ -1181,7 +1193,7 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* TAB 2: CONSULTAS EXTERNAS (PROSPECTOS DE LANDING / FUERA DE GEMI) */}
+      {/* TAB 2: CONSULTAS EXTERNAS */}
       {tabActiva === 'consultas' && <SuperAdminConsultasExternas />}
 
       {/* TAB 3: VIERNES DE MEJORAS */}
@@ -1403,7 +1415,7 @@ export const SuperAdminView = () => {
                       checked={modulosEcommerce.modulo_tiendanube}
                       onChange={(e) => handleToggleModuloEcommerce('modulo_tiendanube', e.target.checked)}
                     />
-                    <span className="font-bold text-slate-200">Habilitar Tiendanube (Plan Pro / Multisucursal)</span>
+                    <span className="font-bold text-slate-200">Habilitar Tiendanube (Plan Premium + IA / Multisucursal)</span>
                   </label>
 
                   <label className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3.5 py-2.5 rounded-xl cursor-pointer">
@@ -1724,23 +1736,27 @@ export const SuperAdminView = () => {
 
             <div className="space-y-2">
               <span className="block text-xs font-bold text-slate-400">
-                2. Nivel de Plan (aplica módulos automáticamente, podés ajustar abajo)
+                2. Nivel de Plan (aplica precio y módulos automáticamente, podés ajustar abajo)
               </span>
               <div className="grid grid-cols-3 gap-2">
                 {(['base', 'pro', 'multisucursal'] as PlanTier[]).map((tier) => {
                   const activo = tierActualEdicion === tier;
+                  const preset = PRESETS_PLAN[tier];
                   return (
                     <button
                       key={tier}
                       type="button"
                       onClick={() => seleccionarPlanEnEdicion(tier)}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-all ${
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-all text-left ${
                         activo
                           ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
                           : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
                       }`}
                     >
-                      {PRESETS_PLAN[tier].label}
+                      <span className="block">{preset.label}</span>
+                      <span className={`block text-[10px] font-mono ${activo ? 'text-slate-900' : 'text-slate-400'}`}>
+                        ${preset.precioMensual.toLocaleString('es-AR')}/mes
+                      </span>
                     </button>
                   );
                 })}

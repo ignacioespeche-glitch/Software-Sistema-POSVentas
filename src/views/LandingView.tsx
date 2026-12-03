@@ -77,7 +77,9 @@ const PLANES = [
   {
     id: 'base',
     nombre: 'Plan Base',
-    precioRegular: 40000,
+    precioMensual: 55000,
+    instalacion: 40000,
+    primerMes: 90000,
     subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
     destacado: false,
     items: [
@@ -90,13 +92,15 @@ const PLANES = [
   },
   {
     id: 'pro',
-    nombre: 'Plan Pro',
-    precioRegular: 70000,
+    nombre: 'Plan Premium + IA',
+    precioMensual: 110000,
+    instalacion: 55000,
+    primerMes: 165000,
     subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
     destacado: true,
     items: [
       'Todo lo del Plan Base',
-      'GEMI AI: promociones, márgenes y piezas gráficas',
+      'GEMI AI: promociones, márgenes, mapa de calor y piezas gráficas',
       'Integración con tienda online / e-commerce',
       'Capacitaciones en video organizadas por rubro',
       'Acompañamiento prioritario 1 a 1'
@@ -105,11 +109,13 @@ const PLANES = [
   {
     id: 'multisucursal',
     nombre: 'Plan Multisucursal',
-    precioRegular: 110000,
+    precioMensual: 170000,
+    instalacion: 70000,
+    primerMes: 240000,
     subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
     destacado: false,
     items: [
-      'Todo lo del Plan Pro',
+      'Todo lo del Plan Premium + IA',
       'Múltiples sucursales y traspasos de stock con remito',
       'Permisos avanzados por rol y control de caja/márgenes',
       'API para web propia y acceso ampliado a cursos',
@@ -175,11 +181,10 @@ export const LandingView = () => {
   const [descuentoDemoIA, setDescuentoDemoIA] = useState<number>(20);
   const [faqAbierta, setFaqAbierta] = useState<number | null>(0);
 
-  // Formulario de Consultas Externas (guarda directo en SuperAdmin)
   const [nombreContacto, setNombreContacto] = useState('');
   const [contactoCliente, setContactoCliente] = useState('');
   const [rubroContacto, setRubroContacto] = useState<'Indumentaria' | 'Gastronomía' | 'Otro'>('Indumentaria');
-  const [planInteres, setPlanInteres] = useState<'Plan Base' | 'Plan Pro' | 'Plan Multisucursal' | 'A definir'>('Plan Pro');
+  const [planInteres, setPlanInteres] = useState<'Plan Base' | 'Plan Premium + IA' | 'Plan Multisucursal' | 'A definir'>('Plan Premium + IA');
   const [mensajeContacto, setMensajeContacto] = useState('');
   const [enviandoContacto, setEnviandoContacto] = useState(false);
   const [enviadoContacto, setEnviadoContacto] = useState(false);
@@ -763,7 +768,7 @@ export const LandingView = () => {
                 </span>
                 <h3 className={`text-base font-black ${textTitle} pt-1`}>Elegís plan y rubro</h3>
                 <p className={`${textMuted} leading-relaxed`}>
-                  Definís el plan que mejor se adapta a tu local (Base, Pro o Multisucursal) y el rubro de operación.
+                  Definís el plan que mejor se adapta a tu local (Base, Premium + IA o Multisucursal) y el rubro de operación.
                 </p>
               </div>
 
@@ -1005,7 +1010,7 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* APARTADO DE PLANES CON PROMO 50% OFF */}
+        {/* APARTADO DE PLANES CON PROMO 50% OFF + INSTALACIÓN Y PRIMER MES */}
         <section id="planes" className={`py-16 md:py-24 px-4 sm:px-6 ${bgAlt} border-y`}>
           <div className="max-w-6xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-3">
@@ -1024,7 +1029,7 @@ export const LandingView = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {PLANES.map((plan) => {
-                const precioPromo = Math.round(plan.precioRegular * 0.5);
+                const precioPromoMensual = Math.round(plan.precioMensual * 0.5);
                 return (
                   <div
                     key={plan.id}
@@ -1038,26 +1043,43 @@ export const LandingView = () => {
                       <div className="flex items-center justify-between gap-2">
                         <h3 className={`font-black text-lg ${textTitle}`}>{plan.nombre}</h3>
                         <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FF4500]/15 text-[#FF4500] border border-[#FF4500]/30">
-                          {plan.destacado ? 'Más elegido · 50% OFF' : '50% OFF'}
+                          {MOSTRAR_DESCUENTO_50
+                            ? plan.destacado
+                              ? 'Más elegido · 50% OFF'
+                              : '50% OFF'
+                            : 'Plan Mensual'}
                         </span>
                       </div>
 
-                      <div className="space-y-0.5">
-                        {MOSTRAR_DESCUENTO_50 && (
-                          <span className={`text-xs font-mono line-through ${textMuted} block`}>
-                            ${plan.precioRegular.toLocaleString('es-AR')}/mes
-                          </span>
-                        )}
-                        <div className="flex items-baseline gap-1.5">
-                          <span className={`text-3xl font-black ${textTitle} font-mono`}>
-                            ${(MOSTRAR_DESCUENTO_50 ? precioPromo : plan.precioRegular).toLocaleString('es-AR')}
-                          </span>
-                          <span className={`text-xs ${textMuted}`}>/mes</span>
-                          {MOSTRAR_DESCUENTO_50 && (
-                            <span className="text-[11px] font-black text-emerald-500 ml-1">
-                              Ahorrás ${(plan.precioRegular - precioPromo).toLocaleString('es-AR')}
+                      <div className="space-y-1">
+                        {MOSTRAR_DESCUENTO_50 ? (
+                          <>
+                            <span className={`text-xs font-mono line-through ${textMuted} block`}>
+                              ${plan.precioMensual.toLocaleString('es-AR')}/mes
                             </span>
-                          )}
+                            <div className="flex items-baseline gap-1.5">
+                              <span className={`text-3xl font-black ${textTitle} font-mono`}>
+                                ${precioPromoMensual.toLocaleString('es-AR')}
+                              </span>
+                              <span className={`text-xs ${textMuted}`}>/mes promo</span>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex items-baseline gap-1.5">
+                            <span className={`text-3xl font-black ${textTitle} font-mono`}>
+                              ${plan.precioMensual.toLocaleString('es-AR')}
+                            </span>
+                            <span className={`text-xs ${textMuted}`}>/mes</span>
+                          </div>
+                        )}
+
+                        <div className={`${bgInner} border rounded-xl p-2.5 mt-2 space-y-0.5 text-[11px]`}>
+                          <p className={textMuted}>
+                            Instalación: <strong className={textTitle}>${plan.instalacion.toLocaleString('es-AR')}</strong>
+                          </p>
+                          <p className="text-emerald-500 font-bold">
+                            Primer mes: ${plan.primerMes.toLocaleString('es-AR')}
+                          </p>
                         </div>
                       </div>
 
@@ -1411,9 +1433,9 @@ export const LandingView = () => {
                     onChange={(e) => setPlanInteres(e.target.value as any)}
                     className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                   >
-                    <option value="Plan Base">Plan Base</option>
-                    <option value="Plan Pro">Plan Pro (Recomendado)</option>
-                    <option value="Plan Multisucursal">Plan Multisucursal</option>
+                    <option value="Plan Base">Plan Base ($55.000/mes · Inst. $40.000 · 1° mes $90.000)</option>
+                    <option value="Plan Premium + IA">Plan Premium + IA ($110.000/mes · Inst. $55.000 · 1° mes $165.000)</option>
+                    <option value="Plan Multisucursal">Plan Multisucursal ($170.000/mes · Inst. $70.000 · 1° mes $240.000)</option>
                     <option value="A definir">Quiero que me asesoren</option>
                   </select>
                 </div>
