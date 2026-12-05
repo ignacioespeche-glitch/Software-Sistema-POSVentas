@@ -23,6 +23,13 @@ interface TalleCatalogo {
   orden: number;
 }
 
+interface ProveedorSimple {
+  id: string;
+  nombre: string;
+  es_concesion: boolean;
+  porcentaje_defecto: number;
+}
+
 const COLORES_SUGERIDOS = ['Negro', 'Blanco', 'Gris', 'Arena', 'Azul', 'Verde'];
 
 export const CatalogoStockView = () => {
@@ -31,6 +38,7 @@ export const CatalogoStockView = () => {
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [talles, setTalles] = useState<TalleCatalogo[]>([]);
+  const [proveedores, setProveedores] = useState<ProveedorSimple[]>([]);
   const [productos, setProductos] = useState<any[]>([]);
   const [productoSeleccionado, setProductoSeleccionado] = useState<any | null>(null);
 
@@ -43,6 +51,9 @@ export const CatalogoStockView = () => {
   const [nuevaCategoriaId, setNuevaCategoriaId] = useState('');
   const [nuevoCosto, setNuevoCosto] = useState('');
   const [nuevoPrecioVenta, setNuevoPrecioVenta] = useState('');
+  const [nuevoEsConcesion, setNuevoEsConcesion] = useState(false);
+  const [nuevoProveedorId, setNuevoProveedorId] = useState('');
+  const [nuevoPorcentajeConcesion, setNuevoPorcentajeConcesion] = useState('70');
   const [tallesSeleccionadosIds, setTallesSeleccionadosIds] = useState<string[]>([]);
   const [coloresSeleccionados, setColoresSeleccionados] = useState<string[]>([]);
   const [colorInputModal, setColorInputModal] = useState('');
@@ -55,13 +66,15 @@ export const CatalogoStockView = () => {
   const [editCategoriaId, setEditCategoriaId] = useState('');
   const [editCosto, setEditCosto] = useState('');
   const [editPrecioVenta, setEditPrecioVenta] = useState('');
+  const [editEsConcesion, setEditEsConcesion] = useState(false);
+  const [editProveedorId, setEditProveedorId] = useState('');
+  const [editPorcentajeConcesion, setEditPorcentajeConcesion] = useState('70');
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
 
   // Estados Modal Eliminar Producto
   const [mostrarModalEliminar, setMostrarModalEliminar] = useState(false);
   const [eliminandoProducto, setEliminandoProducto] = useState(false);
 
-  // Guardamos como string para que el casillero quede vacío en vez de mostrar un 0 fijo
   const [matrizValores, setMatrizValores] = useState<{ [varianteId: string]: string }>({});
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
@@ -96,9 +109,17 @@ export const CatalogoStockView = () => {
       catQuery = catQuery.eq('empresa_id', empresa.id);
     }
 
-    const [resCat, resTalles] = await Promise.all([
+    const [resCat, resTalles, resProvs] = await Promise.all([
       catQuery,
-      supabase.from('talles_catalogo').select('*').order('orden')
+      supabase.from('talles_catalogo').select('*').order('orden'),
+      empresa?.id
+        ? supabase
+            .from('proveedores')
+            .select('id, nombre, es_concesion, porcentaje_defecto')
+            .eq('empresa_id', empresa.id)
+            .eq('activo', true)
+            .order('nombre')
+        : Promise.resolve({ data: [] })
     ]);
 
     if (resCat.data) {
@@ -111,6 +132,9 @@ export const CatalogoStockView = () => {
       setTalles(resTalles.data as TalleCatalogo[]);
       setTallesSeleccionadosIds([]);
     }
+    if (resProvs.data) {
+      setProveedores(resProvs.data as ProveedorSimple[]);
+    }
   };
 
   const cargarProductos = async () => {
@@ -121,6 +145,7 @@ export const CatalogoStockView = () => {
       .select(`
         *,
         categorias (id, nombre),
+        proveedores (id, nombre, porcentaje_defecto),
         productos_precios_sucursal (
           id,
           sucursal_id,
@@ -149,6 +174,32 @@ export const CatalogoStockView = () => {
         setProductoSeleccionado(prodActualizado || (data.length > 0 ? data[0] : null));
       } else if (data.length === 0) {
         setProductoSeleccionado(null);
+      }
+    }
+  };
+
+  const handleSeleccionarProveedorNuevo = (provId: string) => {
+    setNuevoProveedorId(provId);
+    const prov = proveedores.find((p) => p.id === provId);
+    if (prov) {
+      if (prov.es_concesion) {
+        setNuevoEsConcesion(true);
+        setNuevoPorcentajeConcesion(String(prov.porcentaje_defecto ?? 70));
+      } else if (prov.porcentaje_defecto > 0) {
+        setNuevoPorcentajeConcesion(String(prov.porcentaje_defecto));
+      }
+    }
+  };
+
+  const handleSeleccionarProveedorEdit = (provId: string) => {
+    setEditProveedorId(provId);
+    const prov = proveedores.find((p) => p.id === provId);
+    if (prov) {
+      if (prov.es_concesion) {
+        setEditEsConcesion(true);
+        setEditPorcentajeConcesion(String(prov.porcentaje_defecto ?? 70));
+      } else if (prov.porcentaje_defecto > 0) {
+        setEditPorcentajeConcesion(String(prov.porcentaje_defecto));
       }
     }
   };
@@ -263,6 +314,9 @@ export const CatalogoStockView = () => {
 
     const costoNumerico = nuevoCosto.trim() ? parseFloat(nuevoCosto) : 0;
     const ventaNumerica = parseFloat(nuevoPrecioVenta);
+    const pctConcesionNum = nuevoEsConcesion
+      ? Math.min(100, Math.max(0, parseFloat(nuevoPorcentajeConcesion) || 0))
+      : null;
 
     setCreandoProducto(true);
 
@@ -285,6 +339,9 @@ export const CatalogoStockView = () => {
             categoria_id: nuevaCategoriaId,
             precio_costo: costoNumerico,
             precio_venta: ventaNumerica,
+            es_concesion: nuevoEsConcesion,
+            proveedor_id: nuevoProveedorId || null,
+            porcentaje_concesion: pctConcesionNum,
             activo: true
           })
           .select()
@@ -292,6 +349,15 @@ export const CatalogoStockView = () => {
 
         if (prodErr) throw prodErr;
         prodData = nuevo;
+      } else {
+        await supabase
+          .from('productos')
+          .update({
+            es_concesion: nuevoEsConcesion,
+            proveedor_id: nuevoProveedorId || null,
+            porcentaje_concesion: pctConcesionNum
+          })
+          .eq('id', prodData.id);
       }
 
       await supabase
@@ -350,6 +416,9 @@ export const CatalogoStockView = () => {
       setNuevoNombre('');
       setNuevoCosto('');
       setNuevoPrecioVenta('');
+      setNuevoEsConcesion(false);
+      setNuevoProveedorId('');
+      setNuevoPorcentajeConcesion('70');
       setColoresSeleccionados([]);
       setColorInputModal('');
       await cargarProductos();
@@ -369,6 +438,9 @@ export const CatalogoStockView = () => {
     setEditCategoriaId(productoSeleccionado.categoria_id);
     setEditCosto(precios.costo > 0 ? precios.costo.toString() : '');
     setEditPrecioVenta(precios.venta.toString());
+    setEditEsConcesion(Boolean(productoSeleccionado.es_concesion));
+    setEditProveedorId(productoSeleccionado.proveedor_id || '');
+    setEditPorcentajeConcesion(String(productoSeleccionado.porcentaje_concesion ?? 70));
     setMostrarModalEditar(true);
   };
 
@@ -381,13 +453,19 @@ export const CatalogoStockView = () => {
 
     const costoEditado = editCosto.trim() ? parseFloat(editCosto) : 0;
     const ventaEditada = parseFloat(editPrecioVenta);
+    const pctConcesionEdit = editEsConcesion
+      ? Math.min(100, Math.max(0, parseFloat(editPorcentajeConcesion) || 0))
+      : null;
 
     try {
       const { error: errProd } = await supabase
         .from('productos')
         .update({
           nombre: editNombre.trim(),
-          categoria_id: editCategoriaId
+          categoria_id: editCategoriaId,
+          es_concesion: editEsConcesion,
+          proveedor_id: editProveedorId || null,
+          porcentaje_concesion: pctConcesionEdit
         })
         .eq('id', productoSeleccionado.id);
 
@@ -670,6 +748,9 @@ export const CatalogoStockView = () => {
                 setErrorModal(null);
                 setColoresSeleccionados([]);
                 setColorInputModal('');
+                setNuevoEsConcesion(false);
+                setNuevoProveedorId('');
+                setNuevoPorcentajeConcesion('70');
                 if (categorias.length > 0) {
                   handleCambiarCategoriaModal(categorias[0].id);
                 }
@@ -729,14 +810,22 @@ export const CatalogoStockView = () => {
                       : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                   }`}
                 >
-                  <div className="flex justify-between items-start">
+                  <div className="flex justify-between items-start gap-2">
                     <div>
-                      <h4 className="font-bold text-white text-xs">{prod.nombre}</h4>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="font-bold text-white text-xs">{prod.nombre}</h4>
+                        {prod.es_concesion && (
+                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            Concesión {prod.porcentaje_concesion ?? 0}%
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-slate-400 uppercase mt-0.5">
                         {prod.categorias?.nombre}
+                        {prod.proveedores?.nombre ? ` · ${prod.proveedores.nombre}` : ''}
                       </p>
                     </div>
-                    <span className="font-mono font-bold text-emerald-400 text-xs">
+                    <span className="font-mono font-bold text-emerald-400 text-xs shrink-0">
                       ${pSucursal.venta.toLocaleString()}
                     </span>
                   </div>
@@ -765,10 +854,16 @@ export const CatalogoStockView = () => {
           {productoSeleccionado ? (
             <>
               <div className="border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                   <h2 className="text-lg font-black text-white">
                     Matriz de Stock: {productoSeleccionado.nombre}
                   </h2>
+
+                  {productoSeleccionado.es_concesion && (
+                    <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Concesión · {productoSeleccionado.proveedores?.nombre || 'Proveedor'} ({productoSeleccionado.porcentaje_concesion ?? 0}%)
+                    </span>
+                  )}
                   
                   {esAdmin && (
                     <div className="flex items-center gap-1.5">
@@ -966,6 +1061,49 @@ export const CatalogoStockView = () => {
                 </select>
               </div>
 
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editEsConcesion}
+                      onChange={(e) => setEditEsConcesion(e.target.checked)}
+                    />
+                    Producto a Concesión
+                  </label>
+                  {editEsConcesion && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">% Prov:</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        value={editPorcentajeConcesion}
+                        onChange={(e) => setEditPorcentajeConcesion(e.target.value)}
+                        className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block uppercase font-bold text-slate-400 mb-1">Proveedor / Concesionante</label>
+                  <select
+                    value={editProveedorId}
+                    onChange={(e) => handleSeleccionarProveedorEdit(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                  >
+                    <option value="">Sin proveedor asignado</option>
+                    {proveedores.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} {p.es_concesion ? `(Concesión ${p.porcentaje_defecto}%)` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block uppercase font-bold text-slate-400 mb-1">
@@ -1107,6 +1245,52 @@ export const CatalogoStockView = () => {
                     <option key={c.id} value={c.id}>{c.nombre}</option>
                   ))}
                 </select>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoEsConcesion}
+                      onChange={(e) => setNuevoEsConcesion(e.target.checked)}
+                    />
+                    ¿Es a Concesión?
+                  </label>
+
+                  {nuevoEsConcesion && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">% Concesionante:</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        value={nuevoPorcentajeConcesion}
+                        onChange={(e) => setNuevoPorcentajeConcesion(e.target.value)}
+                        className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block uppercase font-bold text-slate-400 mb-1">
+                    Proveedor / Concesionante (autocompleta %)
+                  </label>
+                  <select
+                    value={nuevoProveedorId}
+                    onChange={(e) => handleSeleccionarProveedorNuevo(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                  >
+                    <option value="">Sin proveedor asignado</option>
+                    {proveedores.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} {p.es_concesion ? `(Concesión ${p.porcentaje_defecto}%)` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>

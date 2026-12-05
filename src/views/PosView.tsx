@@ -35,6 +35,9 @@ interface CarritoItem {
   costoUnitario: number;
   cantidad: number;
   stockDisponible: number;
+  esConcesion?: boolean;
+  proveedorId?: string | null;
+  porcentajeConcesion?: number | null;
 }
 
 interface CarritoPestaña {
@@ -224,6 +227,10 @@ export const PosView = () => {
           cantidad,
           precio_unitario_cobrado,
           subtotal_linea,
+          es_concesion,
+          porcentaje_concesion,
+          monto_concesion,
+          monto_local,
           variantes (
             color,
             talles_catalogo (etiqueta),
@@ -277,6 +284,8 @@ export const PosView = () => {
     }
 
     const preciosLocal = obtenerPreciosSucursal(producto);
+    const esConc = Boolean(producto?.es_concesion);
+    const pctConc = esConc ? Number(producto?.porcentaje_concesion ?? 0) : null;
 
     setCarritos((prev) =>
       prev.map((c) => {
@@ -301,7 +310,10 @@ export const PosView = () => {
             precioUnitario: preciosLocal.venta,
             costoUnitario: preciosLocal.costo,
             cantidad: 1,
-            stockDisponible: stockActual
+            stockDisponible: stockActual,
+            esConcesion: esConc,
+            proveedorId: producto?.proveedor_id || null,
+            porcentajeConcesion: pctConc
           };
           return { ...c, items: [...c.items, nuevoItem] };
         }
@@ -530,13 +542,24 @@ export const PosView = () => {
       if (ventaError) throw ventaError;
 
       for (const item of carritoActual.items) {
+        const subtotalLinea = item.precioUnitario * item.cantidad;
+        const esConc = Boolean(item.esConcesion);
+        const pctConc = esConc ? Number(item.porcentajeConcesion ?? 0) : null;
+        const montoConcesion = esConc && pctConc !== null ? Number(((subtotalLinea * pctConc) / 100).toFixed(2)) : 0;
+        const montoLocal = Number((subtotalLinea - montoConcesion).toFixed(2));
+
         await supabase.from('ventas_detalle').insert({
           venta_id: ventaData.id,
           variante_id: item.varianteId,
           cantidad: item.cantidad,
           precio_unitario_cobrado: item.precioUnitario,
           costo_unitario_historico: item.costoUnitario,
-          subtotal_linea: item.precioUnitario * item.cantidad
+          subtotal_linea: subtotalLinea,
+          es_concesion: esConc,
+          proveedor_id: esConc ? (item.proveedorId || null) : null,
+          porcentaje_concesion: pctConc,
+          monto_concesion: montoConcesion,
+          monto_local: montoLocal
         });
 
         const { data: stockActualData } = await supabase
@@ -555,7 +578,6 @@ export const PosView = () => {
           .eq('sucursal_id', sucursalActiva.id);
       }
 
-      // Llamada al Fiscal Core (Edge Function ARCA) si se solicitó factura electrónica
       let arcaInfo: { letra: string; puntoVenta: number; numero: number; cae: string } | null = null;
       let arcaAdvertencia: string | null = null;
 
@@ -817,9 +839,16 @@ export const PosView = () => {
                 className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-xl p-3 flex flex-col justify-between cursor-pointer transition-all hover:scale-[1.02] shadow-sm select-none"
               >
                 <div>
-                  <span className="text-[10px] font-semibold uppercase text-slate-500 tracking-wider">
-                    {prod.categorias?.nombre}
-                  </span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-semibold uppercase text-slate-500 tracking-wider truncate">
+                      {prod.categorias?.nombre}
+                    </span>
+                    {prod.es_concesion && (
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                        Concesión
+                      </span>
+                    )}
+                  </div>
                   <h4 className="font-bold text-slate-100 text-sm mt-0.5 line-clamp-2">
                     {prod.nombre}
                   </h4>
@@ -883,7 +912,14 @@ export const PosView = () => {
                 className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center text-xs"
               >
                 <div>
-                  <p className="font-bold text-slate-100">{item.productoNombre}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="font-bold text-slate-100">{item.productoNombre}</p>
+                    {item.esConcesion && (
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        Concesión {item.porcentajeConcesion ?? 0}%
+                      </span>
+                    )}
+                  </div>
                   <p className="text-slate-400 text-[11px]">
                     {item.color} · Talle {item.talle}
                   </p>
@@ -1187,7 +1223,6 @@ export const PosView = () => {
               <p className="text-2xl font-black text-emerald-400">${totalFinal.toLocaleString()}</p>
             </div>
 
-            {/* Selector Tipo de Comprobante (Ticket Interno vs Factura Fiscal ARCA) */}
             {arcaHabilitado && (
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3 text-xs">
                 <label className="block uppercase font-bold text-slate-400 text-[10px]">

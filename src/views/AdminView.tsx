@@ -17,6 +17,7 @@ import {
   Receipt, 
   Eye, 
   Edit2, 
+  Trash2,
   Check, 
   X, 
   ExternalLink, 
@@ -35,7 +36,11 @@ import {
   Boxes,
   CheckSquare,
   Globe,
-  RefreshCw
+  RefreshCw,
+  Truck,
+  Plus,
+  MessageCircle,
+  CheckCircle2
 } from 'lucide-react';
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -53,6 +58,17 @@ interface MetricaMes {
   totalPrendas: number;
 }
 
+interface ProveedorItem {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+  telefono_whatsapp: string | null;
+  alias_cbu: string | null;
+  es_concesion: boolean;
+  porcentaje_defecto: number;
+  activo: boolean;
+}
+
 export const AdminView = () => {
   const { perfil, empresa } = useAuth();
 
@@ -66,6 +82,17 @@ export const AdminView = () => {
   const [todosLosTraspasos, setTodosLosTraspasos] = useState<any[]>([]);
   const [turnosCaja, setTurnosCaja] = useState<any[]>([]);
   const [logsAuditoria, setLogsAuditoria] = useState<any[]>([]);
+
+  // Proveedores & Concesiones
+  const [proveedores, setProveedores] = useState<ProveedorItem[]>([]);
+  const [liquidaciones, setLiquidaciones] = useState<any[]>([]);
+  const [provNombre, setProvNombre] = useState('');
+  const [provWhatsapp, setProvWhatsapp] = useState('');
+  const [provAlias, setProvAlias] = useState('');
+  const [provEsConcesion, setProvEsConcesion] = useState(true);
+  const [provPorcentaje, setProvPorcentaje] = useState('70');
+  const [editandoProvId, setEditandoProvId] = useState<string | null>(null);
+  const [guardandoProv, setGuardandoProv] = useState(false);
 
   // Accesos rápidos configurables de la barra superior (máximo 3)
   const [accesosRapidos, setAccesosRapidos] = useState<string[]>([]);
@@ -143,6 +170,23 @@ export const AdminView = () => {
         }
       }
 
+      // Cargar proveedores y liquidaciones de concesión
+      const [resProvs, resLiqs] = await Promise.all([
+        supabase
+          .from('proveedores')
+          .select('*')
+          .eq('empresa_id', empresaIdEfectivo)
+          .eq('activo', true)
+          .order('nombre'),
+        supabase
+          .from('liquidaciones_concesion')
+          .select('*')
+          .eq('empresa_id', empresaIdEfectivo)
+      ]);
+
+      if (resProvs.data) setProveedores(resProvs.data as ProveedorItem[]);
+      if (resLiqs.data) setLiquidaciones(resLiqs.data);
+
       // Cargar o inicializar fila de integraciones_ecommerce
       let { data: integData } = await supabase
         .from('integraciones_ecommerce')
@@ -191,10 +235,15 @@ export const AdminView = () => {
           precio_unitario_cobrado,
           costo_unitario_historico,
           subtotal_linea,
+          es_concesion,
+          proveedor_id,
+          porcentaje_concesion,
+          monto_concesion,
+          monto_local,
           variantes (
             color,
             talles_catalogo (etiqueta),
-            productos (nombre)
+            productos (nombre, es_concesion, proveedor_id, porcentaje_concesion)
           )
         )
       `)
@@ -213,7 +262,7 @@ export const AdminView = () => {
 
     let queryDetalles = supabase
       .from('ventas_detalle')
-      .select('*, ventas!inner(empresa_id, sucursal_id, created_at, estado), variantes (productos (nombre, precio_costo, precio_venta))')
+      .select('*, ventas!inner(empresa_id, sucursal_id, created_at, estado), variantes (productos (nombre, precio_costo, precio_venta, es_concesion, proveedor_id, porcentaje_concesion))')
       .eq('ventas.estado', 'completada');
 
     if (empresaIdEfectivo) {
@@ -235,6 +284,9 @@ export const AdminView = () => {
         nombre,
         precio_costo,
         precio_venta,
+        es_concesion,
+        proveedor_id,
+        porcentaje_concesion,
         variantes (
           id,
           color,
@@ -322,6 +374,164 @@ export const AdminView = () => {
 
     const { data: turnosData } = await queryTurnos;
     if (turnosData) setTurnosCaja(turnosData);
+  };
+
+  const resetFormProveedor = () => {
+    setEditandoProvId(null);
+    setProvNombre('');
+    setProvWhatsapp('');
+    setProvAlias('');
+    setProvEsConcesion(true);
+    setProvPorcentaje('70');
+  };
+
+  const handleGuardarProveedor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
+    if (!empresaIdEfectivo || !provNombre.trim()) return;
+
+    setGuardandoProv(true);
+    const pctNum = provEsConcesion ? Math.min(100, Math.max(0, Number(provPorcentaje) || 0)) : 0;
+
+    const payload = {
+      empresa_id: empresaIdEfectivo,
+      nombre: provNombre.trim(),
+      telefono_whatsapp: provWhatsapp.trim() || null,
+      alias_cbu: provAlias.trim() || null,
+      es_concesion: provEsConcesion,
+      porcentaje_defecto: pctNum,
+      activo: true
+    };
+
+    const { error } = editandoProvId
+      ? await supabase.from('proveedores').update(payload).eq('id', editandoProvId)
+      : await supabase.from('proveedores').insert(payload);
+
+    setGuardandoProv(false);
+
+    if (error) {
+      alert('Error guardando proveedor: ' + error.message);
+      return;
+    }
+
+    resetFormProveedor();
+    cargarDatosAdmin();
+  };
+
+  const handleEditarProveedor = (prov: ProveedorItem) => {
+    setEditandoProvId(prov.id);
+    setProvNombre(prov.nombre);
+    setProvWhatsapp(prov.telefono_whatsapp || '');
+    setProvAlias(prov.alias_cbu || '');
+    setProvEsConcesion(Boolean(prov.es_concesion));
+    setProvPorcentaje(String(prov.porcentaje_defecto ?? 0));
+  };
+
+  const handleEliminarProveedor = async (prov: ProveedorItem) => {
+    if (!confirm(`¿Dar de baja al proveedor "${prov.nombre}"?`)) return;
+    const { error } = await supabase.from('proveedores').update({ activo: false }).eq('id', prov.id);
+    if (error) {
+      alert('Error al eliminar proveedor: ' + error.message);
+      return;
+    }
+    if (editandoProvId === prov.id) resetFormProveedor();
+    cargarDatosAdmin();
+  };
+
+  // Cálculo de ventas y saldos pendientes por concesionante
+  const resumenConcesiones = proveedores
+    .filter((p) => p.es_concesion)
+    .map((prov) => {
+      let brutoVendido = 0;
+      let montoConcesionAcumulado = 0;
+      let unidadesVendidas = 0;
+
+      detallesVenta.forEach((d: any) => {
+        const prod = d.variantes?.productos;
+        const esConc = Boolean(d.es_concesion || prod?.es_concesion);
+        const provIdDet = d.proveedor_id || prod?.proveedor_id;
+        if (esConc && provIdDet === prov.id) {
+          const subtotalLinea = Number(d.subtotal_linea || 0);
+          const pct = Number(d.porcentaje_concesion ?? prod?.porcentaje_concesion ?? prov.porcentaje_defecto ?? 0);
+          const calcConc = d.monto_concesion !== null && d.monto_concesion !== undefined && Number(d.monto_concesion) > 0
+            ? Number(d.monto_concesion)
+            : (subtotalLinea * pct) / 100;
+
+          brutoVendido += subtotalLinea;
+          montoConcesionAcumulado += calcConc;
+          unidadesVendidas += Number(d.cantidad || 0);
+        }
+      });
+
+      const totalLiquidadoProv = liquidaciones
+        .filter((l) => l.proveedor_id === prov.id)
+        .reduce((acc, l) => acc + Number(l.monto_liquidado || 0), 0);
+
+      const saldoPendiente = Math.max(0, montoConcesionAcumulado - totalLiquidadoProv);
+
+      return {
+        proveedor: prov,
+        unidadesVendidas,
+        brutoVendido,
+        montoConcesionAcumulado,
+        totalLiquidadoProv,
+        saldoPendiente
+      };
+    });
+
+  const totalConcesionPendienteGlobal = resumenConcesiones.reduce(
+    (acc, r) => acc + r.saldoPendiente,
+    0
+  );
+
+  const handleLiquidarProveedor = async (item: (typeof resumenConcesiones)[number]) => {
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
+    if (!empresaIdEfectivo || item.saldoPendiente <= 0) return;
+
+    const ok = window.confirm(
+      `¿Registrar liquidación de $${Math.round(item.saldoPendiente).toLocaleString('es-AR')} a ${item.proveedor.nombre}?`
+    );
+    if (!ok) return;
+
+    const { error } = await supabase.from('liquidaciones_concesion').insert({
+      empresa_id: empresaIdEfectivo,
+      proveedor_id: item.proveedor.id,
+      monto_liquidado: item.saldoPendiente,
+      observacion: `Liquidación de ${item.unidadesVendidas} unid. vendidas`
+    });
+
+    if (error) {
+      alert('Error registrando liquidación: ' + error.message);
+      return;
+    }
+
+    await registrarAuditoria({
+      empresaId: empresaIdEfectivo,
+      usuarioId: perfil?.id,
+      usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+      accion: 'CONCESION_LIQUIDADA',
+      detalle: `Se liquidaron $${Math.round(item.saldoPendiente).toLocaleString('es-AR')} al concesionante ${item.proveedor.nombre}.`
+    });
+
+    cargarDatosAdmin();
+  };
+
+  const construirLinkWhatsappConcesion = (item: (typeof resumenConcesiones)[number]) => {
+    const tel = (item.proveedor.telefono_whatsapp || '').replace(/\D/g, '');
+    if (!tel) return '';
+    const telAr = tel.startsWith('54') ? tel : `549${tel.replace(/^0+/, '')}`;
+    const texto = [
+      `Hola ${item.proveedor.nombre}! Te compartimos el detalle de ventas en concesión de *${empresa?.nombre || 'GEMI'}*:`,
+      `• Unidades vendidas: ${item.unidadesVendidas}`,
+      `• Total vendido: $${Math.round(item.brutoVendido).toLocaleString('es-AR')}`,
+      `• Monto correspondiente (${item.proveedor.porcentaje_defecto}%): $${Math.round(item.montoConcesionAcumulado).toLocaleString('es-AR')}`,
+      `• Saldo pendiente a liquidar: $${Math.round(item.saldoPendiente).toLocaleString('es-AR')}`,
+      item.proveedor.alias_cbu ? `• Alias / CBU registrado: ${item.proveedor.alias_cbu}` : null
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return `https://wa.me/${telAr}?text=${encodeURIComponent(texto)}`;
   };
 
   const handleConectarTiendanube = () => {
@@ -697,7 +907,7 @@ export const AdminView = () => {
             Panel Ejecutivo & Métricas de Marca
           </h1>
           <p className="text-sm text-slate-400">
-            Control consolidado de facturación, rentabilidad y asignación de personal.
+            Control consolidado de facturación, rentabilidad, concesiones y asignación de personal.
           </p>
         </div>
 
@@ -748,16 +958,250 @@ export const AdminView = () => {
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
           <div className="flex justify-between items-center text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Canal Digital vs Efectivo</span>
-            <Layers className="w-4 h-4 text-amber-400" />
+            <span className="text-xs font-bold uppercase tracking-wider">Pendiente Concesión</span>
+            <Truck className="w-4 h-4 text-amber-400" />
           </div>
-          <p className="text-xs font-bold text-slate-200 mt-2">
-            Efectivo: ${Number(pagosPorMetodo['efectivo'] || 0).toLocaleString()}
+          <p className="text-2xl font-black text-amber-400">
+            ${Math.round(totalConcesionPendienteGlobal).toLocaleString()}
           </p>
-          <p className="text-xs font-bold text-sky-400">
-            MP / Tarjetas: ${(totalFacturado - Number(pagosPorMetodo['efectivo'] || 0)).toLocaleString()}
-          </p>
+          <p className="text-[11px] text-slate-400">A liquidar a concesionantes</p>
         </div>
+      </div>
+
+      {/* PROVEEDORES & LIQUIDACIONES A CONCESIONANTES */}
+      <div id="proveedores-concesiones" className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <Truck className="w-5 h-5 text-amber-400" />
+              Proveedores & Productos a Concesión
+            </h2>
+            <p className="text-xs text-slate-400">
+              Cargá proveedores, definí el <strong>% a liquidar al concesionante</strong> y separá automáticamente lo vendido en concesión de la plata propia del local.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleGuardarProveedor}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
+        >
+          <div className="lg:col-span-2">
+            <label className="block uppercase font-bold text-slate-400 mb-1">Nombre / Marca Proveedor *</label>
+            <input
+              type="text"
+              required
+              placeholder="Ej. Marca / Proveedor Concesión"
+              value={provNombre}
+              onChange={(e) => setProvNombre(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">WhatsApp</label>
+            <input
+              type="text"
+              placeholder="Ej. 2615551234"
+              value={provWhatsapp}
+              onChange={(e) => setProvWhatsapp(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">Alias / CBU</label>
+            <input
+              type="text"
+              placeholder="Opcional"
+              value={provAlias}
+              onChange={(e) => setProvAlias(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">% Concesionante</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              disabled={!provEsConcesion}
+              value={provPorcentaje}
+              onChange={(e) => setProvPorcentaje(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 disabled:opacity-40 rounded-lg px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={provEsConcesion}
+                onChange={(e) => setProvEsConcesion(e.target.checked)}
+              />
+              A concesión
+            </label>
+
+            <div className="flex gap-1.5">
+              <button
+                type="submit"
+                disabled={guardandoProv}
+                className="flex-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {guardandoProv ? '...' : editandoProvId ? 'Guardar' : 'Agregar'}
+              </button>
+              {editandoProvId && (
+                <button
+                  type="button"
+                  onClick={resetFormProveedor}
+                  className="px-2.5 py-2 bg-slate-800 text-slate-300 rounded-lg cursor-pointer"
+                  title="Cancelar edición"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+
+        {/* Listado de Proveedores */}
+        <div className="overflow-x-auto border border-slate-800 rounded-xl">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
+              <tr>
+                <th className="px-4 py-3">Proveedor</th>
+                <th className="px-3 py-3">Modalidad</th>
+                <th className="px-3 py-3 text-center">% Concesionante</th>
+                <th className="px-3 py-3">WhatsApp / Alias</th>
+                <th className="px-3 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {proveedores.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-center py-5 text-slate-500">
+                    Todavía no cargaste proveedores. Agregá uno arriba para autocompletar concesiones en Catálogo.
+                  </td>
+                </tr>
+              ) : (
+                proveedores.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-800/30">
+                    <td className="px-4 py-2.5 font-bold text-white">{p.nombre}</td>
+                    <td className="px-3 py-2.5">
+                      {p.es_concesion ? (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[10px] uppercase">
+                          Concesión
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px] uppercase">
+                          Proveedor General
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-mono font-bold text-sky-400">
+                      {p.es_concesion ? `${p.porcentaje_defecto}%` : '-'}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-400">
+                      {p.telefono_whatsapp || 'Sin tel.'}
+                      {p.alias_cbu ? ` · ${p.alias_cbu}` : ''}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <div className="inline-flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEditarProveedor(p)}
+                          className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
+                          title="Editar proveedor"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEliminarProveedor(p)}
+                          className="p-1.5 bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white rounded-lg cursor-pointer"
+                          title="Eliminar proveedor"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Liquidaciones Pendientes por Concesionante */}
+        {resumenConcesiones.length > 0 && (
+          <div className="space-y-2 pt-2">
+            <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
+              Liquidación Separada de Concesiones
+            </h3>
+            <div className="overflow-x-auto border border-slate-800 rounded-xl">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
+                  <tr>
+                    <th className="px-4 py-2.5">Concesionante</th>
+                    <th className="px-3 py-2.5 text-center">Unid. Vendidas</th>
+                    <th className="px-3 py-2.5 text-right">Total Vendido</th>
+                    <th className="px-3 py-2.5 text-right">Pendiente a Liquidar</th>
+                    <th className="px-3 py-2.5 text-right">Liquidar / Avisar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {resumenConcesiones.map((item) => {
+                    const waLink = construirLinkWhatsappConcesion(item);
+                    return (
+                      <tr key={item.proveedor.id} className="hover:bg-slate-800/30">
+                        <td className="px-4 py-2.5 font-bold text-white">
+                          {item.proveedor.nombre}{' '}
+                          <span className="text-[10px] font-mono text-slate-400">
+                            ({item.proveedor.porcentaje_defecto}%)
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono text-slate-200">
+                          {item.unidadesVendidas}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-slate-300">
+                          ${Math.round(item.brutoVendido).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono font-black text-amber-400">
+                          ${Math.round(item.saldoPendiente).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {waLink && (
+                              <a
+                                href={waLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 font-bold inline-flex items-center gap-1"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              disabled={item.saldoPendiente <= 0}
+                              onClick={() => handleLiquidarProveedor(item)}
+                              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Marcar Liquidado
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Accesos Directos de la Barra Superior (Máximo 3 elegibles + 2 fijos) */}
@@ -830,7 +1274,6 @@ export const AdminView = () => {
           </div>
         </div>
 
-        {/* PLAN BASE: Bloqueado con invitación a subir a Turbo IA */}
         {!empresa?.modulo_tiendanube && !empresa?.modulo_api_web ? (
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -847,7 +1290,6 @@ export const AdminView = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* BLOQUE TIENDANUBE (Plan Turbo IA + Élite) */}
             {empresa?.modulo_tiendanube && (
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
@@ -923,7 +1365,6 @@ export const AdminView = () => {
               </div>
             )}
 
-            {/* BLOQUE API ABIERTA PARA WEBS PROPIAS (Exclusivo Plan Élite) */}
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
