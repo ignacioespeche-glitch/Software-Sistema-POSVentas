@@ -6,28 +6,73 @@ interface AuthContextType {
   perfil: Perfil | null;
   empresa: Empresa | null;
   sucursalActiva: Sucursal | null;
+  sucursales: Sucursal[];
+  sucursalesDisponibles: Sucursal[];
   cajaActiva: CajaTurno | null;
   loading: boolean;
   setSucursalActiva: (sucursal: Sucursal | null) => void;
+  cambiarSucursal: (sucursalId: string) => void;
+  seleccionarSucursal: (sucursalId: string) => void;
   recargarCajaActiva: () => Promise<void>;
   cerrarSesion: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 
+const STORAGE_SUCURSAL_PREFIX = 'gemi_sucursal_activa_';
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
-  const [sucursalActiva, setSucursalActiva] = useState<Sucursal | null>(null);
+  const [sucursales, setSucursales] = useState<Sucursal[]>([]);
+  const [sucursalActiva, setSucursalActivaState] = useState<Sucursal | null>(null);
   const [cajaActiva, setCajaActiva] = useState<CajaTurno | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const guardarSucursalEnStorage = (empresaId: string, sucursalId: string) => {
+    try {
+      localStorage.setItem(`${STORAGE_SUCURSAL_PREFIX}${empresaId}`, sucursalId);
+    } catch {
+      // Ignorar errores de almacenamiento en navegadores restringidos
+    }
+  };
+
+  const leerSucursalEnStorage = (empresaId: string): string | null => {
+    try {
+      return localStorage.getItem(`${STORAGE_SUCURSAL_PREFIX}${empresaId}`);
+    } catch {
+      return null;
+    }
+  };
+
+  const setSucursalActiva = (sucursal: Sucursal | null) => {
+    setSucursalActivaState(sucursal);
+    if (sucursal && empresa?.id) {
+      guardarSucursalEnStorage(empresa.id, sucursal.id);
+    }
+  };
+
+  const cambiarSucursal = (sucursalId: string) => {
+    if (!sucursalId) return;
+    const encontrada = sucursales.find((s) => s.id === sucursalId);
+    if (!encontrada) return;
+
+    setSucursalActivaState(encontrada);
+    const empId = encontrada.empresa_id || empresa?.id;
+    if (empId) {
+      guardarSucursalEnStorage(empId, encontrada.id);
+    }
+  };
 
   const limpiarCacheLocal = () => {
     try {
       const clavesABorrar: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && key.startsWith('pos_cache_')) {
+        if (
+          key &&
+          (key.startsWith('pos_cache_') || key.startsWith(STORAGE_SUCURSAL_PREFIX))
+        ) {
           clavesABorrar.push(key);
         }
       }
@@ -48,7 +93,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setPerfil(perf as Perfil);
 
-    // Cargar datos de la empresa vinculada
     if (perf.empresa_id) {
       const { data: empData } = await supabase
         .from('empresas')
@@ -58,26 +102,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (empData) setEmpresa(empData as Empresa);
 
-      // Cargar solo las sucursales de esta empresa
       const { data: sucsEmpresa } = await supabase
         .from('sucursales')
         .select('*')
         .eq('empresa_id', perf.empresa_id)
         .order('nombre');
 
-      if (sucsEmpresa && sucsEmpresa.length > 0) {
-        if (perf.sucursal_id) {
-          const sucAsignada = sucsEmpresa.find((s) => s.id === perf.sucursal_id);
-          setSucursalActiva((sucAsignada as Sucursal) || (sucsEmpresa[0] as Sucursal));
-        } else {
-          setSucursalActiva(sucsEmpresa[0] as Sucursal);
-        }
+      const listaSucs = (sucsEmpresa as Sucursal[]) || [];
+      setSucursales(listaSucs);
+
+      if (listaSucs.length > 0) {
+        const guardadaId = leerSucursalEnStorage(perf.empresa_id);
+        const sucGuardada = guardadaId ? listaSucs.find((s) => s.id === guardadaId) : undefined;
+        const sucAsignada = perf.sucursal_id ? listaSucs.find((s) => s.id === perf.sucursal_id) : undefined;
+
+        const elegida = sucGuardada || sucAsignada || listaSucs[0];
+        setSucursalActivaState(elegida);
+        guardarSucursalEnStorage(perf.empresa_id, elegida.id);
+      } else {
+        setSucursalActivaState(null);
       }
+    } else {
+      setSucursales([]);
+      setSucursalActivaState(null);
     }
   };
 
   const recargarCajaActiva = async () => {
-    if (!sucursalActiva) {
+    if (!sucursalActiva?.id) {
       setCajaActiva(null);
       return;
     }
@@ -103,7 +155,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         setPerfil(null);
         setEmpresa(null);
-        setSucursalActiva(null);
+        setSucursales([]);
+        setSucursalActivaState(null);
       }
 
       setLoading(false);
@@ -117,7 +170,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         setPerfil(null);
         setEmpresa(null);
-        setSucursalActiva(null);
+        setSucursales([]);
+        setSucursalActivaState(null);
         setCajaActiva(null);
       }
       setLoading(false);
@@ -130,14 +184,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     recargarCajaActiva();
-  }, [sucursalActiva]);
+  }, [sucursalActiva?.id]);
 
   const cerrarSesion = async () => {
     limpiarCacheLocal();
     await supabase.auth.signOut();
     setPerfil(null);
     setEmpresa(null);
-    setSucursalActiva(null);
+    setSucursales([]);
+    setSucursalActivaState(null);
     setCajaActiva(null);
     window.location.href = '/';
   };
@@ -148,9 +203,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         perfil,
         empresa,
         sucursalActiva,
+        sucursales,
+        sucursalesDisponibles: sucursales,
         cajaActiva,
         loading,
         setSucursalActiva,
+        cambiarSucursal,
+        seleccionarSucursal: cambiarSucursal,
         recargarCajaActiva,
         cerrarSesion,
       }}

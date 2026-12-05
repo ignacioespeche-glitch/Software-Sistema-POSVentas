@@ -26,21 +26,19 @@ import {
 const DEFAULT_ACCESOS = ['/', '/caja', '/catalogo'];
 
 export const Navbar = () => {
-  const auth = useAuth();
-  const { perfil, empresa, sucursalActiva, cajaActiva, cerrarSesion } = auth;
+  const {
+    perfil,
+    empresa,
+    sucursalActiva,
+    sucursalesDisponibles,
+    cambiarSucursal,
+    cajaActiva,
+    cerrarSesion
+  } = useAuth();
   const location = useLocation();
 
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [accesosFijados, setAccesosFijados] = useState<string[]>(DEFAULT_ACCESOS);
-
-  const sucursalesDisponibles: any[] = Array.isArray((auth as any)?.sucursalesDisponibles)
-    ? (auth as any).sucursalesDisponibles
-    : Array.isArray((auth as any)?.sucursales)
-    ? (auth as any).sucursales
-    : [];
-
-  const cambiarSucursalFn: ((id: string) => void) | undefined =
-    (auth as any)?.cambiarSucursal || (auth as any)?.seleccionarSucursal;
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -251,15 +249,16 @@ export const Navbar = () => {
             </span>
           </Link>
 
-          {sucursalesDisponibles.length > 0 && cambiarSucursalFn ? (
+          {sucursalesDisponibles.length > 1 ? (
             <div className="relative flex items-center">
               <Store className="w-3.5 h-3.5 text-[#FF4500] left-2.5 absolute pointer-events-none" />
               <select
                 value={sucursalActiva?.id || ''}
-                onChange={(e) => cambiarSucursalFn(e.target.value)}
+                onChange={(e) => cambiarSucursal(e.target.value)}
+                title="Cambiar de sucursal"
                 className="bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-800 rounded-xl pl-7 pr-3 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:border-[#FF4500] cursor-pointer"
               >
-                {sucursalesDisponibles.map((s: any) => (
+                {sucursalesDisponibles.map((s) => (
                   <option key={s.id} value={s.id} className="bg-[#1E1E1E] text-white">
                     {s.nombre}
                   </option>
@@ -408,6 +407,25 @@ export const Navbar = () => {
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {sucursalesDisponibles.length > 1 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                    Sucursal Activa
+                  </label>
+                  <select
+                    value={sucursalActiva?.id || ''}
+                    onChange={(e) => cambiarSucursal(e.target.value)}
+                    className="w-full bg-[#1E1E1E] border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-[#FF4500]"
+                  >
+                    {sucursalesDisponibles.map((s) => (
+                      <option key={s.id} value={s.id} className="bg-[#1E1E1E] text-white">
+                        {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="space-y-1">
                 {todasLasSecciones.map((item) => {
