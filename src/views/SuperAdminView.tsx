@@ -139,7 +139,7 @@ const PRESETS_PLAN: Record<
 };
 
 interface PlanEditableLanding {
-  id: 'base' | 'pro' | 'multisucursal';
+  id: string;
   nombre: string;
   precio_mensual: number;
   precio_tachado: number;
@@ -148,6 +148,7 @@ interface PlanEditableLanding {
   subtitulo: string;
   destacado: boolean;
   orden: number;
+  plan_tier_destino?: string;
   items: string[];
 }
 
@@ -216,6 +217,7 @@ const PLANES_LANDING_DEFAULT: PlanEditableLanding[] = [
     subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
     destacado: false,
     orden: 1,
+    plan_tier_destino: 'base',
     items: [
       '1 Sucursal operativa + Modo Offline automático',
       'POS de ventas, caja por turno y carga desde Excel',
@@ -234,6 +236,7 @@ const PLANES_LANDING_DEFAULT: PlanEditableLanding[] = [
     subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
     destacado: true,
     orden: 2,
+    plan_tier_destino: 'pro',
     items: [
       'Todo lo del Plan Base',
       'GEMI AI: promociones, márgenes, mapa de calor y piezas gráficas',
@@ -252,6 +255,7 @@ const PLANES_LANDING_DEFAULT: PlanEditableLanding[] = [
     subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
     destacado: false,
     orden: 3,
+    plan_tier_destino: 'multisucursal',
     items: [
       'Todo lo del Plan Premium + IA',
       'Múltiples sucursales y traspasos de stock con remito',
@@ -276,7 +280,7 @@ export const SuperAdminView = () => {
   const [filtro, setFiltro] = useState<'todos' | 'clientes_saas' | 'internas' | 'semaforo_alerta' | 'inactivos_10d'>('todos');
   const [busqueda, setBusqueda] = useState('');
 
-  // Detalles de planes editables para la landing
+  // Detalles de planes editables + agregables para la landing
   const [planesEditables, setPlanesEditables] = useState<PlanEditableLanding[]>(PLANES_LANDING_DEFAULT);
   const [guardandoPlanes, setGuardandoPlanes] = useState(false);
 
@@ -400,25 +404,27 @@ export const SuperAdminView = () => {
       .order('orden');
 
     if (planesDb && planesDb.length > 0) {
-      const mapaPlanes = new Map(planesDb.map((p: any) => [p.id, p]));
-      setPlanesEditables(
-        PLANES_LANDING_DEFAULT.map((def) => {
-          const dbP = mapaPlanes.get(def.id);
-          if (!dbP) return def;
-          return {
-            id: def.id,
-            nombre: dbP.nombre || def.nombre,
-            precio_mensual: Number(dbP.precio_mensual ?? def.precio_mensual),
-            precio_tachado: Number(dbP.precio_tachado ?? Number(dbP.precio_mensual ?? def.precio_mensual) * 2),
-            instalacion: Number(dbP.instalacion ?? def.instalacion),
-            primer_mes: Number(dbP.primer_mes ?? def.primer_mes),
-            subtitulo: dbP.subtitulo ?? def.subtitulo,
-            destacado: Boolean(dbP.destacado),
-            orden: Number(dbP.orden ?? def.orden),
-            items: Array.isArray(dbP.items) ? dbP.items : def.items
-          };
-        })
-      );
+      const idsDb = new Set(planesDb.map((p: any) => String(p.id)));
+      const cargadosDesdeDb: PlanEditableLanding[] = planesDb.map((dbP: any, idx: number) => {
+        const def = PLANES_LANDING_DEFAULT.find((d) => d.id === dbP.id);
+        const real = Number(dbP.precio_mensual ?? def?.precio_mensual ?? 0);
+        return {
+          id: String(dbP.id),
+          nombre: dbP.nombre || def?.nombre || 'Nuevo Plan',
+          precio_mensual: real,
+          precio_tachado: Number(dbP.precio_tachado ?? real * 2),
+          instalacion: Number(dbP.instalacion ?? def?.instalacion ?? 0),
+          primer_mes: Number(dbP.primer_mes ?? def?.primer_mes ?? 0),
+          subtitulo: dbP.subtitulo ?? def?.subtitulo ?? '',
+          destacado: Boolean(dbP.destacado),
+          orden: Number(dbP.orden ?? idx + 1),
+          plan_tier_destino: dbP.plan_tier_destino || def?.plan_tier_destino || 'base',
+          items: Array.isArray(dbP.items) ? dbP.items : def?.items || []
+        };
+      });
+
+      const faltantesDefault = PLANES_LANDING_DEFAULT.filter((d) => !idsDb.has(d.id));
+      setPlanesEditables([...cargadosDesdeDb, ...faltantesDefault].sort((a, b) => a.orden - b.orden));
     }
 
     const { data: adData } = await supabase
@@ -553,6 +559,69 @@ export const SuperAdminView = () => {
     });
   };
 
+  const handleAgregarNuevoPlan = () => {
+    const siguienteOrden = planesEditables.length + 1;
+    const slug = `plan_${Date.now().toString().slice(-5)}`;
+    const nuevoPlan: PlanEditableLanding = {
+      id: slug,
+      nombre: `Plan Nuevo ${siguienteOrden}`,
+      precio_mensual: 85000,
+      precio_tachado: 170000,
+      instalacion: 45000,
+      primer_mes: 120000,
+      subtitulo: 'Descripción breve del plan para tu negocio.',
+      destacado: false,
+      orden: siguienteOrden,
+      plan_tier_destino: 'base',
+      items: ['Característica 1', 'Característica 2', 'Acompañamiento 1 a 1']
+    };
+    setPlanesEditables((prev) => [...prev, nuevoPlan]);
+  };
+
+  const handleQuitarPlanEditable = async (plan: PlanEditableLanding) => {
+    if (planesEditables.length <= 1) return;
+    if (!confirm(`¿Quitar "${plan.nombre}" de los planes?`)) return;
+    await supabase.from('saas_planes').delete().eq('id', plan.id);
+    setPlanesEditables((prev) => prev.filter((p) => p.id !== plan.id));
+  };
+
+  const handleGuardarDetallesPlanes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGuardandoPlanes(true);
+    try {
+      for (let i = 0; i < planesEditables.length; i++) {
+        const p = planesEditables[i];
+        const real = Number(p.precio_mensual) || 0;
+        const tachado = Number(p.precio_tachado) || real * 2;
+        const itemsLimpios = p.items.map((x) => x.trim()).filter(Boolean);
+
+        const { error } = await supabase.from('saas_planes').upsert(
+          {
+            id: p.id,
+            nombre: p.nombre.trim(),
+            precio_mensual: real,
+            precio_tachado: tachado,
+            instalacion: Number(p.instalacion) || 0,
+            primer_mes: Number(p.primer_mes) || 0,
+            subtitulo: p.subtitulo.trim(),
+            destacado: Boolean(p.destacado),
+            orden: i + 1,
+            plan_tier_destino: p.plan_tier_destino || 'base',
+            items: itemsLimpios,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'id' }
+        );
+        if (error) throw error;
+      }
+      alert('Planes guardados y listos en la landing page.');
+    } catch (err: any) {
+      alert('Error guardando planes: ' + err.message);
+    } finally {
+      setGuardandoPlanes(false);
+    }
+  };
+
   const handleEliminarEmpresa = async (emp: EmpresaMetricas) => {
     const confirmar = window.confirm(
       `¿Eliminar por completo el local "${emp.nombre}"? Esta acción sirve para limpiar locales de prueba y no se puede deshacer.`
@@ -581,41 +650,6 @@ export const SuperAdminView = () => {
       await cargarTodo();
     } finally {
       setEliminandoEmpresaId(null);
-    }
-  };
-
-  const handleGuardarDetallesPlanes = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setGuardandoPlanes(true);
-    try {
-      for (const p of planesEditables) {
-        const real = Number(p.precio_mensual) || 0;
-        const tachado = Number(p.precio_tachado) || real * 2;
-        const itemsLimpios = p.items.map((x) => x.trim()).filter(Boolean);
-
-        const { error } = await supabase.from('saas_planes').upsert(
-          {
-            id: p.id,
-            nombre: p.nombre.trim(),
-            precio_mensual: real,
-            precio_tachado: tachado,
-            instalacion: Number(p.instalacion) || 0,
-            primer_mes: Number(p.primer_mes) || 0,
-            subtitulo: p.subtitulo.trim(),
-            destacado: Boolean(p.destacado),
-            orden: p.orden,
-            items: itemsLimpios,
-            updated_at: new Date().toISOString()
-          },
-          { onConflict: 'id' }
-        );
-        if (error) throw error;
-      }
-      alert('Detalles de planes guardados para la landing.');
-    } catch (err: any) {
-      alert('Error guardando planes: ' + err.message);
-    } finally {
-      setGuardandoPlanes(false);
     }
   };
 
@@ -1585,7 +1619,7 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* TAB DETALLES DE PLANES (EDITABLE PARA LANDING) */}
+      {/* TAB DETALLES DE PLANES (EDITABLE + AGREGABLE PARA LANDING) */}
       {tabActiva === 'planes' && (
         <form onSubmit={handleGuardarDetallesPlanes} className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
@@ -1596,17 +1630,26 @@ export const SuperAdminView = () => {
                   Detalles de Planes en la Landing
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Editá precio mensual, precio tachado (50% OFF), instalación, primer mes y características (una por línea).
+                  Editá o agregá planes para que figuren en la landing page igual que los demás.
                 </p>
               </div>
-              <button
-                type="submit"
-                disabled={guardandoPlanes}
-                className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                {guardandoPlanes ? 'Guardando...' : 'Guardar Planes'}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleAgregarNuevoPlan}
+                  className="bg-slate-800 hover:bg-slate-700 text-white font-black px-4 py-2.5 rounded-xl text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-sky-400" /> Agregar Plan
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoPlanes}
+                  className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  {guardandoPlanes ? 'Guardando...' : 'Guardar Planes'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
@@ -1615,6 +1658,22 @@ export const SuperAdminView = () => {
                   key={plan.id}
                   className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3"
                 >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono uppercase text-slate-400">
+                      Plan #{idx + 1}
+                    </span>
+                    {planesEditables.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuitarPlanEditable(plan)}
+                        className="text-rose-400 hover:text-rose-300 p-1 rounded cursor-pointer"
+                        title="Eliminar plan"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
                   <div>
                     <label className="block font-bold text-slate-400 mb-1">Nombre del Plan</label>
                     <input
@@ -1690,6 +1749,35 @@ export const SuperAdminView = () => {
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
                       />
                     </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <label className="flex items-center gap-1.5 font-bold text-sky-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(plan.destacado)}
+                        onChange={(e) => {
+                          const copia = [...planesEditables];
+                          copia[idx] = { ...copia[idx], destacado: e.target.checked };
+                          setPlanesEditables(copia);
+                        }}
+                      />
+                      Destacado
+                    </label>
+
+                    <select
+                      value={plan.plan_tier_destino || 'base'}
+                      onChange={(e) => {
+                        const copia = [...planesEditables];
+                        copia[idx] = { ...copia[idx], plan_tier_destino: e.target.value };
+                        setPlanesEditables(copia);
+                      }}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white"
+                    >
+                      <option value="base">Base</option>
+                      <option value="pro">Premium + IA</option>
+                      <option value="multisucursal">Multisucursal</option>
+                    </select>
                   </div>
 
                   <div>
