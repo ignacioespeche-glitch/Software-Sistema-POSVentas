@@ -76,7 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     timeoutTransicionRef.current = window.setTimeout(() => {
       setCambiandoSucursal(false);
-    }, 850);
+    }, 1500);
   };
 
   useEffect(() => {
