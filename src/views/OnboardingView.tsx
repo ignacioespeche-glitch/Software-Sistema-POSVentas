@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import {
   Shirt,
@@ -53,9 +53,34 @@ const OBJETIVOS_LISTA = [
   { id: 'gastos_proveedores', label: 'Registrar gastos fijos y cuentas por pagar a talleres/proveedores', icon: Building2, default: false }
 ];
 
+const PLANES_ONBOARDING: Record<
+  string,
+  { tier: 'gratis' | 'base' | 'pro' | 'multisucursal'; nombre: string; precio: number; limiteUsuarios: number }
+> = {
+  gratis: { tier: 'gratis', nombre: 'Plan Gratis (Hasta 5 productos)', precio: 0, limiteUsuarios: 1 },
+  base: { tier: 'base', nombre: 'Plan Base', precio: 55000, limiteUsuarios: 2 },
+  pro: { tier: 'pro', nombre: 'Plan Premium + IA', precio: 110000, limiteUsuarios: 999 },
+  multisucursal: { tier: 'multisucursal', nombre: 'Plan Multisucursal', precio: 170000, limiteUsuarios: 999 }
+};
+
 export const OnboardingView = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [paso, setPaso] = useState<1 | 2 | 3 | 4>(1);
+
+  const planParam = (searchParams.get('plan') || 'gratis').toLowerCase();
+  const [planSeleccionadoKey, setPlanSeleccionadoKey] = useState<string>(
+    PLANES_ONBOARDING[planParam] ? planParam : 'gratis'
+  );
+
+  useEffect(() => {
+    const p = (searchParams.get('plan') || '').toLowerCase();
+    if (p && PLANES_ONBOARDING[p]) {
+      setPlanSeleccionadoKey(p);
+    }
+  }, [searchParams]);
+
+  const planInfo = PLANES_ONBOARDING[planSeleccionadoKey] || PLANES_ONBOARDING.gratis;
 
   // Paso 1: Rubro
   const [rubroSeleccionado, setRubroSeleccionado] = useState('indumentaria');
@@ -116,7 +141,6 @@ export const OnboardingView = () => {
     setLoading(true);
 
     try {
-      // 1. Crear el usuario en Supabase Auth
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email: email.trim(),
         password: password.trim()
@@ -127,11 +151,11 @@ export const OnboardingView = () => {
 
       const userId = authData.user.id;
 
-      // 2. Crear la fila en la tabla empresas
       const slugGenerado =
         nombreMarca.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.floor(Math.random() * 1000);
 
       const activaTraspasos = tieneMultiples && sucursalesLista.length > 1;
+      const esGratis = planInfo.tier === 'gratis';
 
       const { data: empresaData, error: empError } = await supabase
         .from('empresas')
@@ -139,6 +163,12 @@ export const OnboardingView = () => {
           nombre: nombreMarca.trim(),
           slug: slugGenerado,
           rubro: rubroSeleccionado,
+          rubro_categoria: rubroSeleccionado,
+          plan_tier: planInfo.tier,
+          nombre_plan: planInfo.nombre,
+          precio_mensual: planInfo.precio,
+          limite_usuarios: planInfo.limiteUsuarios,
+          estado_suscripcion: esGratis ? 'prueba' : 'activo',
           modulo_traspasos: activaTraspasos,
           modulo_senas: objetivos.includes('senas_cambios'),
           modulo_cambios: objetivos.includes('senas_cambios'),
@@ -155,7 +185,6 @@ export const OnboardingView = () => {
       if (empError) throw empError;
       const empresaId = empresaData.id;
 
-      // 3. Crear el perfil del usuario como Administrador habilitado
       const { error: perfError } = await supabase.from('perfiles').insert({
         id: userId,
         empresa_id: empresaId,
@@ -166,7 +195,6 @@ export const OnboardingView = () => {
 
       if (perfError) throw perfError;
 
-      // 4. Crear las sucursales ingresadas en la lista
       const sucursalesACrear = tieneMultiples
         ? sucursalesLista.map((nom) => nom.trim()).filter((nom) => nom.length > 0)
         : [sucursalesLista[0] || 'Local Principal'];
@@ -184,7 +212,6 @@ export const OnboardingView = () => {
 
       if (sucsError) throw sucsError;
 
-      // 5. Asignar la primera sucursal creada como sucursal activa al perfil
       if (sucsCreadas && sucsCreadas.length > 0) {
         await supabase
           .from('perfiles')
@@ -192,7 +219,6 @@ export const OnboardingView = () => {
           .eq('id', userId);
       }
 
-      // 6. Redirigir al inicio de GEMI
       navigate('/');
       window.location.reload();
     } catch (err: any) {
@@ -205,13 +231,22 @@ export const OnboardingView = () => {
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-8">
       <div className="max-w-3xl w-full mx-auto space-y-8 my-auto">
-        {/* Cabecera GEMI + Barra de Progreso */}
+        {/* Cabecera GEMI + Plan Elegido + Barra de Progreso */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-black tracking-widest text-sm text-white">GEMI</span>
-            <span className="text-[11px] text-sky-400 font-semibold hidden sm:inline">
-              Acompañamiento 1 a 1 único desde el primer día
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">
+                Plan elegido: {planInfo.nombre}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/#planes')}
+                className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
+              >
+                Cambiar plan
+              </button>
+            </div>
           </div>
           <div className="flex items-center justify-between text-xs font-mono text-slate-500 border-b border-slate-800 pb-3">
             <span>PASO {paso} DE 4</span>
@@ -468,7 +503,7 @@ export const OnboardingView = () => {
                 Tu Marca y Acceso
               </h1>
               <p className="text-slate-400 text-sm mt-1">
-                Completá los datos con los que vas a ingresar a GEMI todos los días.
+                Completá los datos con los que vas a ingresar a GEMI todos los días ({planInfo.nombre}).
               </p>
             </div>
 

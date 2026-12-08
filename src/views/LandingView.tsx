@@ -73,7 +73,40 @@ const MARCAS_ALIADAS = [
   { nombre: 'LOCAL GASTRONÓMICO', rubro: 'Próximo rubro en GEMI', activa: false },
 ];
 
-const PLANES_DEFAULT = [
+interface PlanLandingItem {
+  id: string;
+  nombre: string;
+  precioRealMensual: number;
+  precioTachado: number;
+  instalacion: number;
+  primerMes: number;
+  subtitulo: string;
+  destacado: boolean;
+  esGratis?: boolean;
+  planTierDestino?: string;
+  items: string[];
+}
+
+const PLANES_DEFAULT: PlanLandingItem[] = [
+  {
+    id: 'gratis',
+    nombre: 'Plan Gratis',
+    precioRealMensual: 0,
+    precioTachado: 0,
+    instalacion: 0,
+    primerMes: 0,
+    subtitulo: 'Para probar el sistema en tu negocio con un límite de hasta 5 productos o prendas.',
+    destacado: false,
+    esGratis: true,
+    planTierDestino: 'gratis',
+    items: [
+      'Hasta 5 productos o prendas cargadas',
+      'Prueba real de mostrador, stock y caja',
+      'Ideal para conocer el flujo antes de escalar',
+      'Sin costo mensual durante la prueba',
+      'Listo para pasar a un plan pago cuando crezcas'
+    ]
+  },
   {
     id: 'base',
     nombre: 'Plan Base',
@@ -83,6 +116,7 @@ const PLANES_DEFAULT = [
     primerMes: 90000,
     subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
     destacado: false,
+    planTierDestino: 'base',
     items: [
       '1 Sucursal operativa + Modo Offline automático',
       'POS de ventas, caja por turno y carga desde Excel',
@@ -100,6 +134,7 @@ const PLANES_DEFAULT = [
     primerMes: 165000,
     subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
     destacado: true,
+    planTierDestino: 'pro',
     items: [
       'Todo lo del Plan Base',
       'GEMI AI: promociones, márgenes, mapa de calor y piezas gráficas',
@@ -117,6 +152,7 @@ const PLANES_DEFAULT = [
     primerMes: 240000,
     subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
     destacado: false,
+    planTierDestino: 'multisucursal',
     items: [
       'Todo lo del Plan Premium + IA',
       'Múltiples sucursales y traspasos de stock con remito',
@@ -165,7 +201,7 @@ const FAQS = [
 
 export const LandingView = () => {
   const { esClaro } = useTheme();
-  const [planes, setPlanes] = useState(PLANES_DEFAULT);
+  const [planes, setPlanes] = useState<PlanLandingItem[]>(PLANES_DEFAULT);
 
   useEffect(() => {
     supabase
@@ -174,25 +210,53 @@ export const LandingView = () => {
       .order('orden')
       .then(({ data }) => {
         if (data && data.length > 0) {
-          const mapa = new Map(data.map((p: any) => [p.id, p]));
-          setPlanes(
-            PLANES_DEFAULT.map((def) => {
-              const dbP = mapa.get(def.id);
-              if (!dbP) return def;
-              const real = Number(dbP.precio_mensual ?? def.precioRealMensual);
+          const mapaDb = new Map(data.map((p: any) => [String(p.id), p]));
+          const planGratisDefault = PLANES_DEFAULT[0];
+          const gratisDb = mapaDb.get('gratis');
+
+          const gratisItem: PlanLandingItem = gratisDb
+            ? {
+                id: 'gratis',
+                nombre: gratisDb.nombre || planGratisDefault.nombre,
+                precioRealMensual: Number(gratisDb.precio_mensual ?? 0),
+                precioTachado: Number(gratisDb.precio_tachado ?? 0),
+                instalacion: Number(gratisDb.instalacion ?? 0),
+                primerMes: Number(gratisDb.primer_mes ?? 0),
+                subtitulo: gratisDb.subtitulo ?? planGratisDefault.subtitulo,
+                destacado: Boolean(gratisDb.destacado),
+                esGratis: true,
+                planTierDestino: 'gratis',
+                items:
+                  Array.isArray(gratisDb.items) && gratisDb.items.length > 0
+                    ? gratisDb.items
+                    : planGratisDefault.items
+              }
+            : planGratisDefault;
+
+          const pagosDb = data
+            .filter((p: any) => String(p.id) !== 'gratis')
+            .map((dbP: any, idx: number) => {
+              const def = PLANES_DEFAULT.find((d) => d.id === dbP.id);
+              const real = Number(dbP.precio_mensual ?? def?.precioRealMensual ?? 0);
               return {
-                id: def.id,
-                nombre: dbP.nombre || def.nombre,
+                id: String(dbP.id || def?.id || `plan-${idx + 1}`),
+                nombre: dbP.nombre || def?.nombre || 'Plan',
                 precioRealMensual: real,
                 precioTachado: Number(dbP.precio_tachado ?? real * 2),
-                instalacion: Number(dbP.instalacion ?? def.instalacion),
-                primerMes: Number(dbP.primer_mes ?? def.primerMes),
-                subtitulo: dbP.subtitulo ?? def.subtitulo,
+                instalacion: Number(dbP.instalacion ?? def?.instalacion ?? 0),
+                primerMes: Number(dbP.primer_mes ?? def?.primerMes ?? 0),
+                subtitulo: dbP.subtitulo ?? def?.subtitulo ?? '',
                 destacado: Boolean(dbP.destacado),
-                items: Array.isArray(dbP.items) && dbP.items.length > 0 ? dbP.items : def.items
+                esGratis: real === 0,
+                planTierDestino: dbP.plan_tier_destino || def?.planTierDestino || 'base',
+                items: Array.isArray(dbP.items) && dbP.items.length > 0 ? dbP.items : def?.items || []
               };
-            })
-          );
+            });
+
+          const pagosFinales =
+            pagosDb.length > 0 ? pagosDb : PLANES_DEFAULT.slice(1);
+
+          setPlanes([gratisItem, ...pagosFinales]);
         }
       });
   }, []);
@@ -218,7 +282,7 @@ export const LandingView = () => {
   const [nombreContacto, setNombreContacto] = useState('');
   const [contactoCliente, setContactoCliente] = useState('');
   const [rubroContacto, setRubroContacto] = useState<'Indumentaria' | 'Gastronomía' | 'Otro'>('Indumentaria');
-  const [planInteres, setPlanInteres] = useState<'Plan Base' | 'Plan Premium + IA' | 'Plan Multisucursal' | 'A definir'>('Plan Premium + IA');
+  const [planInteres, setPlanInteres] = useState<'Plan Gratis' | 'Plan Base' | 'Plan Premium + IA' | 'Plan Multisucursal' | 'A definir'>('Plan Premium + IA');
   const [mensajeContacto, setMensajeContacto] = useState('');
   const [enviandoContacto, setEnviandoContacto] = useState(false);
   const [enviadoContacto, setEnviadoContacto] = useState(false);
@@ -278,7 +342,7 @@ export const LandingView = () => {
         plan_interes: planInteres,
         mensaje:
           mensajeContacto.trim() ||
-          `Consulta desde la landing de GEMI (${planInteres} · 50% OFF · Acompañamiento 1 a 1).`,
+          `Consulta desde la landing de GEMI (${planInteres} · Acompañamiento 1 a 1).`,
         origen: 'landing',
         estado: 'nueva'
       });
@@ -374,14 +438,15 @@ export const LandingView = () => {
                   : 'text-zinc-300 hover:text-white hover:bg-[#1E1E1E] border-zinc-800'
               }`}
             >
-              Ingresar
+              Iniciar sesión
             </Link>
-            <Link
-              to="/onboarding"
+
+            <a
+              href="#planes"
               className="px-4 py-2 rounded-xl text-xs font-black bg-[#FF4500] hover:bg-[#ff571a] text-white transition-colors shadow-lg shadow-[#FF4500]/20"
             >
-              Probar Gratis
-            </Link>
+              Registrarse
+            </a>
           </div>
         </div>
       </header>
@@ -416,7 +481,7 @@ export const LandingView = () => {
                   href="#planes"
                   className="px-7 py-4 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black text-sm inline-flex items-center justify-center gap-2 transition-all shadow-xl shadow-[#FF4500]/25"
                 >
-                  Ver planes con 50% OFF <ArrowRight className="w-4 h-4" />
+                  Elegir plan y registrarme <ArrowRight className="w-4 h-4" />
                 </a>
 
                 {whatsappLink ? (
@@ -802,7 +867,7 @@ export const LandingView = () => {
                 </span>
                 <h3 className={`text-base font-black ${textTitle} pt-1`}>Elegís plan y rubro</h3>
                 <p className={`${textMuted} leading-relaxed`}>
-                  Definís el plan que mejor se adapta a tu local (Base, Premium + IA o Multisucursal) y el rubro de operación.
+                  Definís el plan que mejor se adapta a tu local (Gratis, Base, Premium + IA o Multisucursal) y el rubro de operación.
                 </p>
               </div>
 
@@ -1044,28 +1109,33 @@ export const LandingView = () => {
           </div>
         </section>
 
-        {/* APARTADO DE PLANES CON PROMO 50% OFF + INSTALACIÓN Y PRIMER MES */}
+        {/* APARTADO DE PLANES (GRATIS PRIMERO A LA IZQUIERDA + PLANES PAGOS) */}
         <section id="planes" className={`py-16 md:py-24 px-4 sm:px-6 ${bgAlt} border-y`}>
-          <div className="max-w-6xl mx-auto space-y-10">
+          <div className="max-w-7xl mx-auto space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-3">
               {MOSTRAR_DESCUENTO_50 && (
                 <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FF4500]/15 border border-[#FF4500]/40 text-[#FF4500] text-xs font-black uppercase tracking-wider">
-                  <Flame className="w-3.5 h-3.5" /> 50% OFF Especial Lanzamiento
+                  <Flame className="w-3.5 h-3.5" /> Probá Gratis (hasta 5 productos) o 50% OFF en planes pagos
                 </div>
               )}
               <h2 className={`text-2xl sm:text-4xl font-black ${textTitle}`}>
                 Planes pensados para crecer con vos
               </h2>
               <p className={`text-xs sm:text-sm ${textMuted}`}>
-                Elegí tu plan para indumentaria o gastronomía y aprovechá el 50% OFF promocional con acompañamiento 1 a 1.
+                Elegí un plan para comenzar tu registro: arrancá gratis hasta 5 productos o elegí tu plan con 50% OFF promocional.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
               {planes.map((plan) => {
-                const precioFinalMostrado = MOSTRAR_DESCUENTO_50
-                  ? Math.round(plan.precioTachado * 0.5)
+                const esPlanGratisItem = Boolean(plan.esGratis) || plan.id === 'gratis' || plan.precioRealMensual === 0;
+                const precioFinalMostrado = esPlanGratisItem
+                  ? 0
+                  : MOSTRAR_DESCUENTO_50
+                  ? Math.round((plan.precioTachado || plan.precioRealMensual * 2) * 0.5)
                   : plan.precioRealMensual;
+
+                const destinoQuery = plan.planTierDestino || plan.id;
 
                 return (
                   <div
@@ -1079,37 +1149,52 @@ export const LandingView = () => {
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className={`font-black text-lg ${textTitle}`}>{plan.nombre}</h3>
-                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FF4500]/15 text-[#FF4500] border border-[#FF4500]/30">
-                          {MOSTRAR_DESCUENTO_50
+                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FF4500]/15 text-[#FF4500] border border-[#FF4500]/30 shrink-0">
+                          {esPlanGratisItem
+                            ? 'Hasta 5 prod.'
+                            : MOSTRAR_DESCUENTO_50
                             ? plan.destacado
                               ? 'Más elegido · 50% OFF'
                               : '50% OFF'
-                            : 'Plan Mensual'}
+                            : 'Mensual'}
                         </span>
                       </div>
 
                       <div className="space-y-1">
-                        {MOSTRAR_DESCUENTO_50 && (
+                        {!esPlanGratisItem && MOSTRAR_DESCUENTO_50 && plan.precioTachado > 0 && (
                           <span className={`text-xs font-mono line-through ${textMuted} block`}>
                             ${plan.precioTachado.toLocaleString('es-AR')}/mes
                           </span>
                         )}
                         <div className="flex items-baseline gap-1.5">
                           <span className={`text-3xl font-black ${textTitle} font-mono`}>
-                            ${precioFinalMostrado.toLocaleString('es-AR')}
+                            {esPlanGratisItem ? '$0' : `$${precioFinalMostrado.toLocaleString('es-AR')}`}
                           </span>
                           <span className={`text-xs ${textMuted}`}>
-                            {MOSTRAR_DESCUENTO_50 ? '/mes promo' : '/mes'}
+                            {esPlanGratisItem ? '· prueba (máx. 5 prod.)' : MOSTRAR_DESCUENTO_50 ? '/mes promo' : '/mes'}
                           </span>
                         </div>
 
                         <div className={`${bgInner} border rounded-xl p-2.5 mt-2 space-y-0.5 text-[11px]`}>
-                          <p className={textMuted}>
-                            Instalación: <strong className={textTitle}>${plan.instalacion.toLocaleString('es-AR')}</strong>
-                          </p>
-                          <p className="text-emerald-500 font-bold">
-                            Primer mes: ${plan.primerMes.toLocaleString('es-AR')}
-                          </p>
+                          {esPlanGratisItem ? (
+                            <>
+                              <p className={textMuted}>
+                                Catálogo: <strong className={textTitle}>Hasta 5 productos</strong>
+                              </p>
+                              <p className="text-emerald-500 font-bold">
+                                Sin cargo inicial de prueba
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className={textMuted}>
+                                Instalación: <strong className={textTitle}>${plan.instalacion.toLocaleString('es-AR')}</strong>
+                              </p>
+                              <p className="text-emerald-500 font-bold">
+                                Primer mes: ${plan.primerMes.toLocaleString('es-AR')}
+                              </p>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -1126,7 +1211,7 @@ export const LandingView = () => {
                     </div>
 
                     <Link
-                      to={`/onboarding?plan=${plan.id}`}
+                      to={`/onboarding?plan=${encodeURIComponent(destinoQuery)}`}
                       className={`w-full py-3.5 rounded-xl font-black text-xs text-center uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 ${
                         plan.destacado
                           ? 'bg-[#FF4500] hover:bg-[#ff571a] text-white shadow-lg shadow-[#FF4500]/20'
@@ -1135,7 +1220,7 @@ export const LandingView = () => {
                           : 'bg-zinc-800 hover:bg-zinc-700 text-white'
                       }`}
                     >
-                      Quiero el {plan.nombre} <ArrowRight className="w-3.5 h-3.5" />
+                      {esPlanGratisItem ? 'Elegir Plan Gratis' : `Elegir ${plan.nombre}`} <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 );
@@ -1193,12 +1278,12 @@ export const LandingView = () => {
               <p className={`text-xs ${textBody} leading-relaxed`}>
                 "Toda la gestión de tu negocio en un mismo lugar. Tu inteligencia artificial personalizada y un acompañamiento 1 a 1 único."
               </p>
-              <Link
-                to="/onboarding"
+              <a
+                href="#planes"
                 className="w-full py-3.5 rounded-xl bg-[#FF4500] hover:bg-[#ff571a] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
               >
-                Empezar con acompañamiento 1 a 1 <ArrowRight className="w-4 h-4" />
-              </Link>
+                Elegir plan y registrarme <ArrowRight className="w-4 h-4" />
+              </a>
             </div>
           </div>
         </section>
@@ -1457,12 +1542,13 @@ export const LandingView = () => {
                 </div>
 
                 <div>
-                  <label className={`block font-bold ${textMuted} mb-1`}>Plan de interés (50% OFF)</label>
+                  <label className={`block font-bold ${textMuted} mb-1`}>Plan de interés</label>
                   <select
                     value={planInteres}
                     onChange={(e) => setPlanInteres(e.target.value as any)}
                     className={`w-full ${bgInner} border rounded-xl px-3.5 py-2.5 ${textTitle} focus:outline-none focus:border-[#FF4500]`}
                   >
+                    <option value="Plan Gratis">Plan Gratis (Hasta 5 productos)</option>
                     <option value="Plan Base">Plan Base ($55.000/mes · Inst. $40.000 · 1° mes $90.000)</option>
                     <option value="Plan Premium + IA">Plan Premium + IA ($110.000/mes · Inst. $55.000 · 1° mes $165.000)</option>
                     <option value="Plan Multisucursal">Plan Multisucursal ($170.000/mes · Inst. $70.000 · 1° mes $240.000)</option>
@@ -1475,7 +1561,7 @@ export const LandingView = () => {
                 <label className={`block font-bold ${textMuted} mb-1`}>¿En qué te podemos ayudar?</label>
                 <textarea
                   rows={3}
-                  placeholder="Contanos cuántas sucursales tenés, si querés el 50% OFF o qué necesitás ordenar..."
+                  placeholder="Contanos cuántas sucursales tenés, si querés el plan gratis o el 50% OFF o qué necesitás ordenar..."
                   value={mensajeContacto}
                   onChange={(e) => {
                     setMensajeContacto(e.target.value);
