@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { Store, Warehouse, Loader2 } from 'lucide-react';
 import type { Perfil, Sucursal, CajaTurno, Empresa } from '../types/database';
 
 interface AuthContextType {
@@ -10,6 +11,7 @@ interface AuthContextType {
   sucursalesDisponibles: Sucursal[];
   cajaActiva: CajaTurno | null;
   loading: boolean;
+  cambiandoSucursal: boolean;
   setSucursalActiva: (sucursal: Sucursal | null) => void;
   cambiarSucursal: (sucursalId: string) => void;
   seleccionarSucursal: (sucursalId: string) => void;
@@ -21,6 +23,15 @@ const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 
 const STORAGE_SUCURSAL_PREFIX = 'gemi_sucursal_activa_';
 
+const esDepositoPorNombre = (nombre?: string) => {
+  if (!nombre) return false;
+  const normalizado = nombre
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return normalizado.includes('deposito');
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
@@ -28,6 +39,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [sucursalActiva, setSucursalActivaState] = useState<Sucursal | null>(null);
   const [cajaActiva, setCajaActiva] = useState<CajaTurno | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [cambiandoSucursal, setCambiandoSucursal] = useState(false);
+  const [textoTransicion, setTextoTransicion] = useState('');
+  const [transicionEsDeposito, setTransicionEsDeposito] = useState(false);
+  const timeoutTransicionRef = useRef<number | null>(null);
 
   const guardarSucursalEnStorage = (empresaId: string, sucursalId: string) => {
     try {
@@ -45,15 +61,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const dispararAnimacionSucursal = (sucursal: Sucursal) => {
+    if (timeoutTransicionRef.current) {
+      window.clearTimeout(timeoutTransicionRef.current);
+    }
+    const esDep = esDepositoPorNombre(sucursal.nombre);
+    setTransicionEsDeposito(esDep);
+    setTextoTransicion(
+      esDep
+        ? `Abriendo depósito ${sucursal.nombre}...`
+        : `Abriendo sucursal ${sucursal.nombre}...`
+    );
+    setCambiandoSucursal(true);
+
+    timeoutTransicionRef.current = window.setTimeout(() => {
+      setCambiandoSucursal(false);
+    }, 850);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timeoutTransicionRef.current) {
+        window.clearTimeout(timeoutTransicionRef.current);
+      }
+    };
+  }, []);
+
   const setSucursalActiva = (sucursal: Sucursal | null) => {
+    const previaId = sucursalActiva?.id;
     setSucursalActivaState(sucursal);
-    if (sucursal && empresa?.id) {
-      guardarSucursalEnStorage(empresa.id, sucursal.id);
+    if (sucursal) {
+      const empId = sucursal.empresa_id || empresa?.id;
+      if (empId) {
+        guardarSucursalEnStorage(empId, sucursal.id);
+      }
+      if (previaId && previaId !== sucursal.id) {
+        dispararAnimacionSucursal(sucursal);
+      }
     }
   };
 
   const cambiarSucursal = (sucursalId: string) => {
     if (!sucursalId) return;
+    if (sucursalActiva?.id === sucursalId) return;
+
     const encontrada = sucursales.find((s) => s.id === sucursalId);
     if (!encontrada) return;
 
@@ -62,6 +113,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (empId) {
       guardarSucursalEnStorage(empId, encontrada.id);
     }
+    dispararAnimacionSucursal(encontrada);
   };
 
   const limpiarCacheLocal = () => {
@@ -207,6 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sucursalesDisponibles: sucursales,
         cajaActiva,
         loading,
+        cambiandoSucursal,
         setSucursalActiva,
         cambiarSucursal,
         seleccionarSucursal: cambiarSucursal,
@@ -215,6 +268,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }}
     >
       {children}
+
+      {cambiandoSucursal && (
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-[#181818] border border-zinc-800 rounded-3xl px-7 py-6 max-w-sm w-full text-center space-y-4 shadow-2xl">
+            <div className="w-14 h-14 rounded-2xl bg-[#FF4500]/15 border border-[#FF4500]/40 text-[#FF4500] flex items-center justify-center mx-auto animate-pulse">
+              {transicionEsDeposito ? (
+                <Warehouse className="w-7 h-7" />
+              ) : (
+                <Store className="w-7 h-7" />
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-[10px] font-black uppercase tracking-widest text-[#FF4500]">
+                {empresa?.nombre || 'GEMI'}
+              </p>
+              <h3 className="text-base font-black text-white">
+                {textoTransicion}
+              </h3>
+            </div>
+
+            <div className="w-full h-1.5 bg-zinc-900 rounded-full overflow-hidden">
+              <div className="h-full bg-[#FF4500] rounded-full animate-pulse w-full" />
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 font-medium">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF4500]" />
+              <span>Actualizando mostrador y stock...</span>
+            </div>
+          </div>
+        </div>
+      )}
     </AuthContext.Provider>
   );
 };
