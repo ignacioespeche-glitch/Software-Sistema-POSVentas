@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { BotonTema } from '../components/BotonTema';
@@ -73,12 +73,12 @@ const MARCAS_ALIADAS = [
   { nombre: 'LOCAL GASTRONÓMICO', rubro: 'Próximo rubro en GEMI', activa: false },
 ];
 
-const PLANES = [
+const PLANES_DEFAULT = [
   {
     id: 'base',
     nombre: 'Plan Base',
     precioRealMensual: 55000,
-    precioTachado: 110000, // Doble del valor real para que el 50% OFF dé $55.000
+    precioTachado: 110000,
     instalacion: 40000,
     primerMes: 90000,
     subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
@@ -95,7 +95,7 @@ const PLANES = [
     id: 'pro',
     nombre: 'Plan Premium + IA',
     precioRealMensual: 110000,
-    precioTachado: 220000, // Doble del valor real para que el 50% OFF dé $110.000
+    precioTachado: 220000,
     instalacion: 55000,
     primerMes: 165000,
     subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
@@ -112,7 +112,7 @@ const PLANES = [
     id: 'multisucursal',
     nombre: 'Plan Multisucursal',
     precioRealMensual: 170000,
-    precioTachado: 340000, // Doble del valor real para que el 50% OFF dé $170.000
+    precioTachado: 340000,
     instalacion: 70000,
     primerMes: 240000,
     subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
@@ -165,6 +165,37 @@ const FAQS = [
 
 export const LandingView = () => {
   const { esClaro } = useTheme();
+  const [planes, setPlanes] = useState(PLANES_DEFAULT);
+
+  useEffect(() => {
+    supabase
+      .from('saas_planes')
+      .select('*')
+      .order('orden')
+      .then(({ data }) => {
+        if (data && data.length > 0) {
+          const mapa = new Map(data.map((p: any) => [p.id, p]));
+          setPlanes(
+            PLANES_DEFAULT.map((def) => {
+              const dbP = mapa.get(def.id);
+              if (!dbP) return def;
+              const real = Number(dbP.precio_mensual ?? def.precioRealMensual);
+              return {
+                id: def.id,
+                nombre: dbP.nombre || def.nombre,
+                precioRealMensual: real,
+                precioTachado: Number(dbP.precio_tachado ?? real * 2),
+                instalacion: Number(dbP.instalacion ?? def.instalacion),
+                primerMes: Number(dbP.primer_mes ?? def.primerMes),
+                subtitulo: dbP.subtitulo ?? def.subtitulo,
+                destacado: Boolean(dbP.destacado),
+                items: Array.isArray(dbP.items) && dbP.items.length > 0 ? dbP.items : def.items
+              };
+            })
+          );
+        }
+      });
+  }, []);
 
   const [rubroDemo, setRubroDemo] = useState<'indumentaria' | 'gastronomia'>('indumentaria');
   const [carritoDemo, setCarritoDemo] = useState<{ id: string; nombre: string; opcion: string; precio: number }[]>([
@@ -1031,7 +1062,7 @@ export const LandingView = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {PLANES.map((plan) => {
+              {planes.map((plan) => {
                 const precioFinalMostrado = MOSTRAR_DESCUENTO_50
                   ? Math.round(plan.precioTachado * 0.5)
                   : plan.precioRealMensual;

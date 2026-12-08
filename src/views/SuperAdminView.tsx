@@ -6,7 +6,7 @@ import { ConfiguracionArcaCard } from '../components/ConfiguracionArcaCard';
 import { ImportadorCatalogoModal } from '../components/ImportadorCatalogoModal';
 import { SuperAdminCursosModal } from '../components/SuperAdminCursosModal';
 import { SuperAdminConsultasExternas } from '../components/SuperAdminConsultasExternas';
-import type { Sucursal, Categoria, IntegracionEcommerce, PlanTier } from '../types/database';
+import type { Sucursal, Categoria, IntegracionEcommerce } from '../types/database';
 import {
   ShieldCheck,
   Search,
@@ -39,8 +39,13 @@ import {
   Check,
   Link2,
   Film,
-  Inbox
+  Inbox,
+  BarChart3,
+  Sliders,
+  Gift
 } from 'lucide-react';
+
+type PlanTierExt = 'gratis' | 'base' | 'pro' | 'multisucursal';
 
 const MODULOS_DISPONIBLES = [
   { key: 'modulo_senas', label: 'Señas' },
@@ -59,7 +64,7 @@ const TIPOS_LOCAL = [
 ] as const;
 
 const PRESETS_PLAN: Record<
-  PlanTier,
+  PlanTierExt,
   {
     label: string;
     nombrePlan: string;
@@ -75,6 +80,20 @@ const PRESETS_PLAN: Record<
     cursos_libre_eleccion: boolean;
   }
 > = {
+  gratis: {
+    label: 'Gratis (5 prod.)',
+    nombrePlan: 'Plan Gratis (Hasta 5 productos)',
+    precioMensual: 0,
+    instalacion: 0,
+    primerMes: 0,
+    limite_usuarios: 1,
+    modulo_ia: false,
+    modulo_traspasos: false,
+    modulo_tiendanube: false,
+    modulo_api_web: false,
+    modulo_cursos: false,
+    cursos_libre_eleccion: false
+  },
   base: {
     label: 'Base',
     nombrePlan: 'Plan Base',
@@ -119,6 +138,19 @@ const PRESETS_PLAN: Record<
   }
 };
 
+interface PlanEditableLanding {
+  id: 'base' | 'pro' | 'multisucursal';
+  nombre: string;
+  precio_mensual: number;
+  precio_tachado: number;
+  instalacion: number;
+  primer_mes: number;
+  subtitulo: string;
+  destacado: boolean;
+  orden: number;
+  items: string[];
+}
+
 interface EmpresaMetricas {
   empresa_id: string;
   nombre: string;
@@ -128,7 +160,7 @@ interface EmpresaMetricas {
   activa: boolean;
   estado_suscripcion: string;
   nombre_plan: string;
-  plan_tier?: PlanTier | string;
+  plan_tier?: PlanTierExt | string;
   limite_usuarios?: number;
   precio_mensual: number;
   usuarios_extra: number;
@@ -173,16 +205,82 @@ interface InteresadoAnuncio {
   fecha: string;
 }
 
+const PLANES_LANDING_DEFAULT: PlanEditableLanding[] = [
+  {
+    id: 'base',
+    nombre: 'Plan Base',
+    precio_mensual: 55000,
+    precio_tachado: 110000,
+    instalacion: 40000,
+    primer_mes: 90000,
+    subtitulo: 'Ideal para ordenar tu primer local de indumentaria o gastronomía desde el día uno.',
+    destacado: false,
+    orden: 1,
+    items: [
+      '1 Sucursal operativa + Modo Offline automático',
+      'POS de ventas, caja por turno y carga desde Excel',
+      'Facturación ARCA y envío de comprobantes por WhatsApp',
+      'Calendario de vencimientos y tareas del equipo',
+      'Acompañamiento 1 a 1 en configuración'
+    ]
+  },
+  {
+    id: 'pro',
+    nombre: 'Plan Premium + IA',
+    precio_mensual: 110000,
+    precio_tachado: 220000,
+    instalacion: 55000,
+    primer_mes: 165000,
+    subtitulo: 'Para locales que quieren escalar ventas, IA, tienda online y capacitación en video.',
+    destacado: true,
+    orden: 2,
+    items: [
+      'Todo lo del Plan Base',
+      'GEMI AI: promociones, márgenes, mapa de calor y piezas gráficas',
+      'Integración con tienda online / e-commerce',
+      'Capacitaciones en video organizadas por rubro',
+      'Acompañamiento prioritario 1 a 1'
+    ]
+  },
+  {
+    id: 'multisucursal',
+    nombre: 'Plan Multisucursal',
+    precio_mensual: 170000,
+    precio_tachado: 340000,
+    instalacion: 70000,
+    primer_mes: 240000,
+    subtitulo: 'Para marcas y grupos con varias sucursales, traspasos y control centralizado.',
+    destacado: false,
+    orden: 3,
+    items: [
+      'Todo lo del Plan Premium + IA',
+      'Múltiples sucursales y traspasos de stock con remito',
+      'Permisos avanzados por rol y control de caja/márgenes',
+      'API para web propia y acceso ampliado a cursos',
+      'Soporte y estrategia continua con el equipo'
+    ]
+  }
+];
+
 export const SuperAdminView = () => {
   const { perfil } = useAuth();
   const [empresas, setEmpresas] = useState<EmpresaMetricas[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorAcceso, setErrorAcceso] = useState<string | null>(null);
 
-  const [tabActiva, setTabActiva] = useState<'clientes' | 'consultas' | 'anuncios' | 'mejoras'>('clientes');
+  const [tabActiva, setTabActiva] = useState<
+    'clientes' | 'prueba' | 'planes' | 'metricas' | 'consultas' | 'anuncios' | 'mejoras'
+  >('clientes');
   const [consultasNuevasCount, setConsultasNuevasCount] = useState(0);
   const [filtro, setFiltro] = useState<'todos' | 'clientes_saas' | 'internas' | 'semaforo_alerta' | 'inactivos_10d'>('todos');
   const [busqueda, setBusqueda] = useState('');
+
+  // Detalles de planes editables para la landing
+  const [planesEditables, setPlanesEditables] = useState<PlanEditableLanding[]>(PLANES_LANDING_DEFAULT);
+  const [guardandoPlanes, setGuardandoPlanes] = useState(false);
+
+  // Costos mensuales operativos para cálculo transparente de margen bruto / ganancia neta
+  const [costosMensualesSaas, setCostosMensualesSaas] = useState<number>(0);
 
   // Modal Cursos & Videos MP4
   const [modalCursosAbierto, setModalCursosAbierto] = useState(false);
@@ -223,10 +321,11 @@ export const SuperAdminView = () => {
   const [copiadoLinkTn, setCopiadoLinkTn] = useState(false);
   const [copiadoApiKey, setCopiadoApiKey] = useState(false);
 
-  // Anuncio global
+  // Anuncio global (duración 48 horas)
   const [mensajeAnuncio, setMensajeAnuncio] = useState('');
   const [anuncioActivo, setAnuncioActivo] = useState(false);
   const [anuncioId, setAnuncioId] = useState<string | null>(null);
+  const [venceEnAnuncio, setVenceEnAnuncio] = useState<string | null>(null);
   const [interesadosAnuncio, setInteresadosAnuncio] = useState<InteresadoAnuncio[]>([]);
 
   // Tablero de viernes (mejoras)
@@ -240,6 +339,22 @@ export const SuperAdminView = () => {
       .select('id', { count: 'exact', head: true })
       .eq('estado', 'nueva');
     setConsultasNuevasCount(count || 0);
+  };
+
+  const resetearAnuncioVencidoEnDb = async (id: string) => {
+    await supabase
+      .from('saas_anuncios')
+      .update({
+        activo: false,
+        mensaje: '',
+        interesados: [],
+        vence_en: null
+      })
+      .eq('id', id);
+    setMensajeAnuncio('');
+    setAnuncioActivo(false);
+    setVenceEnAnuncio(null);
+    setInteresadosAnuncio([]);
   };
 
   const cargarTodo = async () => {
@@ -278,6 +393,33 @@ export const SuperAdminView = () => {
 
     setEmpresas(combinadas);
 
+    const { data: planesDb } = await supabase
+      .from('saas_planes')
+      .select('*')
+      .order('orden');
+
+    if (planesDb && planesDb.length > 0) {
+      const mapaPlanes = new Map(planesDb.map((p: any) => [p.id, p]));
+      setPlanesEditables(
+        PLANES_LANDING_DEFAULT.map((def) => {
+          const dbP = mapaPlanes.get(def.id);
+          if (!dbP) return def;
+          return {
+            id: def.id,
+            nombre: dbP.nombre || def.nombre,
+            precio_mensual: Number(dbP.precio_mensual ?? def.precio_mensual),
+            precio_tachado: Number(dbP.precio_tachado ?? Number(dbP.precio_mensual ?? def.precio_mensual) * 2),
+            instalacion: Number(dbP.instalacion ?? def.instalacion),
+            primer_mes: Number(dbP.primer_mes ?? def.primer_mes),
+            subtitulo: dbP.subtitulo ?? def.subtitulo,
+            destacado: Boolean(dbP.destacado),
+            orden: Number(dbP.orden ?? def.orden),
+            items: Array.isArray(dbP.items) ? dbP.items : def.items
+          };
+        })
+      );
+    }
+
     const { data: adData } = await supabase
       .from('saas_anuncios')
       .select('*')
@@ -287,9 +429,18 @@ export const SuperAdminView = () => {
 
     if (adData) {
       setAnuncioId(adData.id);
-      setMensajeAnuncio(adData.mensaje);
-      setAnuncioActivo(adData.activo);
-      setInteresadosAnuncio((adData.interesados as InteresadoAnuncio[]) || []);
+      const venceMs = adData.vence_en
+        ? new Date(adData.vence_en).getTime()
+        : new Date(adData.created_at).getTime() + 48 * 60 * 60 * 1000;
+
+      if (adData.activo && Date.now() >= venceMs) {
+        await resetearAnuncioVencidoEnDb(adData.id);
+      } else {
+        setMensajeAnuncio(adData.mensaje || '');
+        setAnuncioActivo(Boolean(adData.activo));
+        setVenceEnAnuncio(adData.vence_en || null);
+        setInteresadosAnuncio((adData.interesados as InteresadoAnuncio[]) || []);
+      }
     }
 
     const { data: mejData } = await supabase
@@ -307,6 +458,16 @@ export const SuperAdminView = () => {
   useEffect(() => {
     cargarTodo();
   }, []);
+
+  useEffect(() => {
+    const intervalo48h = setInterval(async () => {
+      if (!anuncioId || !anuncioActivo || !venceEnAnuncio) return;
+      if (Date.now() >= new Date(venceEnAnuncio).getTime()) {
+        await resetearAnuncioVencidoEnDb(anuncioId);
+      }
+    }, 15000);
+    return () => clearInterval(intervalo48h);
+  }, [anuncioId, anuncioActivo, venceEnAnuncio]);
 
   useEffect(() => {
     const canalPeticiones = supabase
@@ -373,7 +534,7 @@ export const SuperAdminView = () => {
     };
   }, []);
 
-  const seleccionarPlanEnEdicion = (tier: PlanTier) => {
+  const seleccionarPlanEnEdicion = (tier: PlanTierExt) => {
     if (!editando) return;
     const preset = PRESETS_PLAN[tier];
     setEditando({
@@ -389,6 +550,41 @@ export const SuperAdminView = () => {
       modulo_cursos: preset.modulo_cursos,
       cursos_libre_eleccion: preset.cursos_libre_eleccion
     });
+  };
+
+  const handleGuardarDetallesPlanes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGuardandoPlanes(true);
+    try {
+      for (const p of planesEditables) {
+        const real = Number(p.precio_mensual) || 0;
+        const tachado = Number(p.precio_tachado) || real * 2;
+        const itemsLimpios = p.items.map((x) => x.trim()).filter(Boolean);
+
+        const { error } = await supabase.from('saas_planes').upsert(
+          {
+            id: p.id,
+            nombre: p.nombre.trim(),
+            precio_mensual: real,
+            precio_tachado: tachado,
+            instalacion: Number(p.instalacion) || 0,
+            primer_mes: Number(p.primer_mes) || 0,
+            subtitulo: p.subtitulo.trim(),
+            destacado: Boolean(p.destacado),
+            orden: p.orden,
+            items: itemsLimpios,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'id' }
+        );
+        if (error) throw error;
+      }
+      alert('Detalles de planes guardados para la landing.');
+    } catch (err: any) {
+      alert('Error guardando planes: ' + err.message);
+    } finally {
+      setGuardandoPlanes(false);
+    }
   };
 
   const handleCambiarTipoLocalRapido = async (emp: EmpresaMetricas, nuevoTipo: string) => {
@@ -621,8 +817,10 @@ export const SuperAdminView = () => {
 
   const persistirEmpresa = async (emp: EmpresaMetricas, overrides?: Partial<EmpresaMetricas>) => {
     const target = { ...emp, ...(overrides || {}) };
-    const tierNormalizado: PlanTier =
-      target.plan_tier === 'pro' || target.plan_tier === 'multisucursal' ? target.plan_tier : 'base';
+    const tierNormalizado: PlanTierExt =
+      target.plan_tier === 'gratis' || target.plan_tier === 'pro' || target.plan_tier === 'multisucursal'
+        ? target.plan_tier
+        : 'base';
 
     const { error: rpcError } = await supabase.rpc('actualizar_empresa_superadmin', {
       p_empresa_id: target.empresa_id,
@@ -651,7 +849,7 @@ export const SuperAdminView = () => {
       .update({
         rubro_categoria: target.rubro_categoria || 'indumentaria',
         plan_tier: tierNormalizado,
-        limite_usuarios: Number(target.limite_usuarios ?? (tierNormalizado === 'base' ? 2 : 999)),
+        limite_usuarios: Number(target.limite_usuarios ?? (tierNormalizado === 'gratis' ? 1 : tierNormalizado === 'base' ? 2 : 999)),
         modulo_ia: Boolean(target.modulo_ia),
         modulo_tiendanube: Boolean(target.modulo_tiendanube),
         modulo_api_web: Boolean(target.modulo_api_web),
@@ -716,26 +914,42 @@ export const SuperAdminView = () => {
   };
 
   const handleGuardarAnuncio = async () => {
+    const ahora = new Date();
+    const vence48h = anuncioActivo
+      ? new Date(ahora.getTime() + 48 * 60 * 60 * 1000).toISOString()
+      : null;
+
     if (anuncioId) {
       await supabase
         .from('saas_anuncios')
-        .update({ mensaje: mensajeAnuncio, activo: anuncioActivo })
+        .update({
+          mensaje: mensajeAnuncio,
+          activo: anuncioActivo,
+          vence_en: vence48h,
+          interesados: []
+        })
         .eq('id', anuncioId);
     } else {
       await supabase
         .from('saas_anuncios')
-        .insert({ mensaje: mensajeAnuncio, activo: anuncioActivo, interesados: [] });
+        .insert({
+          mensaje: mensajeAnuncio,
+          activo: anuncioActivo,
+          vence_en: vence48h,
+          interesados: []
+        });
     }
-    alert('Anuncio global actualizado.');
+    alert(
+      anuncioActivo
+        ? 'Anuncio global activado por 48 horas (se reseteará automáticamente al cumplirse).'
+        : 'Anuncio global guardado.'
+    );
     cargarTodo();
   };
 
   const handleReiniciarInteresados = async () => {
     if (!anuncioId) return;
-    await supabase
-      .from('saas_anuncios')
-      .update({ interesados: [] })
-      .eq('id', anuncioId);
+    await resetearAnuncioVencidoEnDb(anuncioId);
     cargarTodo();
   };
 
@@ -773,15 +987,41 @@ export const SuperAdminView = () => {
 
   const clientesSaaS = empresas.filter((e) => !e.es_marca_interna);
   const marcasInternas = empresas.filter((e) => e.es_marca_interna);
+  const clientesEnPruebaGratis = clientesSaaS.filter(
+    (e) => e.plan_tier === 'gratis' || e.estado_suscripcion === 'prueba'
+  );
 
-  const mrrTotal = clientesSaaS
-    .filter((e) => e.estado_suscripcion === 'activo' && e.activa)
-    .reduce(
-      (acc, e) => acc + Number(e.precio_mensual || 0) + Number(e.usuarios_extra || 0) * Number(e.precio_usuario_extra || 0),
-      0
-    );
+  const clientesActivosPagos = clientesSaaS.filter(
+    (e) => e.plan_tier !== 'gratis' && e.estado_suscripcion === 'activo' && e.activa
+  );
+
+  const mrrTotal = clientesActivosPagos.reduce(
+    (acc, e) => acc + Number(e.precio_mensual || 0) + Number(e.usuarios_extra || 0) * Number(e.precio_usuario_extra || 0),
+    0
+  );
+
+  const margenBrutoSaas = mrrTotal;
+  const gananciaNetaSaas = mrrTotal - Number(costosMensualesSaas || 0);
+
+  const conteoPorPlan = (['gratis', 'base', 'pro', 'multisucursal'] as PlanTierExt[]).map((tier) => {
+    const lista = clientesSaaS.filter((c) => (c.plan_tier || 'base') === tier);
+    const ingresosPlan = lista
+      .filter((c) => c.estado_suscripcion === 'activo' && c.activa)
+      .reduce((acc, c) => acc + Number(c.precio_mensual || 0), 0);
+    return {
+      tier,
+      label: PRESETS_PLAN[tier].label,
+      cantidad: lista.length,
+      ingresosPlan
+    };
+  });
+
+  const planMasElegido = [...conteoPorPlan]
+    .filter((p) => p.tier !== 'gratis')
+    .sort((a, b) => b.cantidad - a.cantidad || b.ingresosPlan - a.ingresosPlan)[0];
 
   const alertasCobro = clientesSaaS.filter((e) => {
+    if (e.plan_tier === 'gratis') return false;
     const d = calcularDiasRestantes(e.fecha_vencimiento);
     return d <= 5 || e.estado_suscripcion === 'pausado';
   }).length;
@@ -798,7 +1038,7 @@ export const SuperAdminView = () => {
     if (filtro === 'clientes_saas') return !e.es_marca_interna;
     if (filtro === 'internas') return e.es_marca_interna;
     if (filtro === 'semaforo_alerta') {
-      if (e.es_marca_interna) return false;
+      if (e.es_marca_interna || e.plan_tier === 'gratis') return false;
       const d = calcularDiasRestantes(e.fecha_vencimiento);
       return d <= 5 || e.estado_suscripcion === 'pausado';
     }
@@ -829,8 +1069,10 @@ export const SuperAdminView = () => {
     ? `${window.location.origin}/conectar-tiendanube?empresa_id=${empresaEcommerceSeleccionada.empresa_id}`
     : '';
 
-  const tierActualEdicion: PlanTier =
-    editando?.plan_tier === 'pro' || editando?.plan_tier === 'multisucursal'
+  const tierActualEdicion: PlanTierExt =
+    editando?.plan_tier === 'gratis' ||
+    editando?.plan_tier === 'pro' ||
+    editando?.plan_tier === 'multisucursal'
       ? editando.plan_tier
       : 'base';
 
@@ -845,7 +1087,7 @@ export const SuperAdminView = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Planes: Base ($55.000/mes · Inst. $40.000 · 1° mes $90.000) · Premium + IA ($110.000/mes · Inst. $55.000 · 1° mes $165.000) · Multisucursal ($170.000/mes · Inst. $70.000 · 1° mes $240.000).
+            Plan Gratis (hasta 5 productos) · Base ($55.000/mes) · Premium + IA ($110.000/mes) · Multisucursal ($170.000/mes).
           </p>
         </div>
 
@@ -868,6 +1110,37 @@ export const SuperAdminView = () => {
             >
               Cartera & ARCA
             </button>
+
+            <button
+              onClick={() => setTabActiva('prueba')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                tabActiva === 'prueba' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Gift className="w-3.5 h-3.5" />
+              <span>Plan Gratis / Prueba ({clientesEnPruebaGratis.length})</span>
+            </button>
+
+            <button
+              onClick={() => setTabActiva('planes')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                tabActiva === 'planes' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Detalles de Planes</span>
+            </button>
+
+            <button
+              onClick={() => setTabActiva('metricas')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                tabActiva === 'metricas' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Métricas</span>
+            </button>
+
             <button
               onClick={() => setTabActiva('consultas')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
@@ -882,6 +1155,7 @@ export const SuperAdminView = () => {
                 </span>
               )}
             </button>
+
             <button
               onClick={() => setTabActiva('mejoras')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
@@ -890,6 +1164,7 @@ export const SuperAdminView = () => {
             >
               Viernes de Mejoras ({mejoras.filter((m) => m.estado !== 'completado').length})
             </button>
+
             <button
               onClick={() => setTabActiva('anuncios')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
@@ -917,14 +1192,17 @@ export const SuperAdminView = () => {
           </p>
         </div>
 
-        <div className="bg-slate-900/80 border border-slate-800 p-4 rounded-2xl">
+        <div
+          onClick={() => setTabActiva('prueba')}
+          className="bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 p-4 rounded-2xl cursor-pointer transition-colors"
+        >
           <div className="flex items-center justify-between text-slate-400 text-xs font-bold">
             <span>Locales Clientes</span>
             <Users className="w-4 h-4 text-sky-400" />
           </div>
           <p className="text-2xl font-black text-white mt-1">{clientesSaaS.length}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            {clientesSaaS.filter((c) => c.estado_suscripcion === 'prueba').length} en prueba gratis
+            {clientesEnPruebaGratis.length} en prueba gratis (máx. 5 prod.)
           </p>
         </div>
 
@@ -998,7 +1276,9 @@ export const SuperAdminView = () => {
                 Number(emp.precio_mensual || 0) +
                 Number(emp.usuarios_extra || 0) * Number(emp.precio_usuario_extra || 0);
               const tierLabel =
-                emp.plan_tier === 'multisucursal'
+                emp.plan_tier === 'gratis'
+                  ? 'Gratis (5 prod.)'
+                  : emp.plan_tier === 'multisucursal'
                   ? 'Multisucursal'
                   : emp.plan_tier === 'pro'
                   ? 'Premium + IA'
@@ -1078,7 +1358,8 @@ export const SuperAdminView = () => {
                         Catálogo
                       </span>
                       <span className="text-xs font-black text-sky-400">
-                        {emp.total_productos} prod.
+                        {emp.total_productos}
+                        {emp.plan_tier === 'gratis' ? '/5' : ''} prod.
                       </span>
                     </div>
                   </div>
@@ -1193,10 +1474,286 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* TAB 2: CONSULTAS EXTERNAS */}
+      {/* TAB PLAN GRATIS / PRUEBA */}
+      {tabActiva === 'prueba' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+          <div>
+            <h2 className="text-base font-black text-white flex items-center gap-2">
+              <Gift className="w-5 h-5 text-amber-400" />
+              Clientes en Plan Gratis / Prueba ({clientesEnPruebaGratis.length})
+            </h2>
+            <p className="text-xs text-slate-400">
+              Comercios que están probando GEMI con el tope de <strong>hasta 5 productos/prendas</strong>.
+            </p>
+          </div>
+
+          <div className="overflow-x-auto border border-slate-800 rounded-xl">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
+                <tr>
+                  <th className="px-4 py-3">Marca / Local</th>
+                  <th className="px-3 py-3">Responsable / Contacto</th>
+                  <th className="px-3 py-3 text-center">Productos Cargados</th>
+                  <th className="px-3 py-3 text-center">Última Conexión</th>
+                  <th className="px-3 py-3 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {clientesEnPruebaGratis.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-6 text-slate-500">
+                      No hay clientes en plan gratis o prueba en este momento.
+                    </td>
+                  </tr>
+                ) : (
+                  clientesEnPruebaGratis.map((c) => (
+                    <tr key={c.empresa_id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-3 font-bold text-white">{c.nombre}</td>
+                      <td className="px-3 py-3 text-slate-300">
+                        <div>{c.nombre_dueno || 'Sin nombre'}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {c.email_dueno || 'Sin email'} {c.telefono_contacto ? `· ${c.telefono_contacto}` : ''}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-center font-mono font-bold text-amber-400">
+                        {c.total_productos} / 5
+                      </td>
+                      <td className="px-3 py-3 text-center text-slate-300">
+                        {c.ultima_conexion ? `Hace ${c.dias_sin_conectar}d` : 'Nunca entró'}
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setEditando(c)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-white font-bold cursor-pointer"
+                        >
+                          Gestionar Plan
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB DETALLES DE PLANES (EDITABLE PARA LANDING) */}
+      {tabActiva === 'planes' && (
+        <form onSubmit={handleGuardarDetallesPlanes} className="space-y-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-base font-black text-white flex items-center gap-2">
+                  <Sliders className="w-5 h-5 text-sky-400" />
+                  Detalles de Planes en la Landing
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Editá precio mensual, precio tachado (50% OFF), instalación, primer mes y características (una por línea).
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={guardandoPlanes}
+                className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                {guardandoPlanes ? 'Guardando...' : 'Guardar Planes'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+              {planesEditables.map((plan, idx) => (
+                <div
+                  key={plan.id}
+                  className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3"
+                >
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Nombre del Plan</label>
+                    <input
+                      type="text"
+                      value={plan.nombre}
+                      onChange={(e) => {
+                        const copia = [...planesEditables];
+                        copia[idx] = { ...copia[idx], nombre: e.target.value };
+                        setPlanesEditables(copia);
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-bold"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-400 mb-1">Precio Real ($/mes)</label>
+                      <input
+                        type="number"
+                        value={plan.precio_mensual}
+                        onChange={(e) => {
+                          const real = Number(e.target.value) || 0;
+                          const copia = [...planesEditables];
+                          copia[idx] = {
+                            ...copia[idx],
+                            precio_mensual: real,
+                            precio_tachado: real * 2
+                          };
+                          setPlanesEditables(copia);
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-400 mb-1">Tachado 50% ($/mes)</label>
+                      <input
+                        type="number"
+                        value={plan.precio_tachado}
+                        onChange={(e) => {
+                          const copia = [...planesEditables];
+                          copia[idx] = { ...copia[idx], precio_tachado: Number(e.target.value) || 0 };
+                          setPlanesEditables(copia);
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-400 mb-1">Instalación ($)</label>
+                      <input
+                        type="number"
+                        value={plan.instalacion}
+                        onChange={(e) => {
+                          const copia = [...planesEditables];
+                          copia[idx] = { ...copia[idx], instalacion: Number(e.target.value) || 0 };
+                          setPlanesEditables(copia);
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-400 mb-1">Primer Mes ($)</label>
+                      <input
+                        type="number"
+                        value={plan.primer_mes}
+                        onChange={(e) => {
+                          const copia = [...planesEditables];
+                          copia[idx] = { ...copia[idx], primer_mes: Number(e.target.value) || 0 };
+                          setPlanesEditables(copia);
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Subtítulo</label>
+                    <input
+                      type="text"
+                      value={plan.subtitulo}
+                      onChange={(e) => {
+                        const copia = [...planesEditables];
+                        copia[idx] = { ...copia[idx], subtitulo: e.target.value };
+                        setPlanesEditables(copia);
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Características (1 por línea)</label>
+                    <textarea
+                      rows={5}
+                      value={plan.items.join('\n')}
+                      onChange={(e) => {
+                        const copia = [...planesEditables];
+                        copia[idx] = { ...copia[idx], items: e.target.value.split('\n') };
+                        setPlanesEditables(copia);
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* TAB MÉTRICAS (PLAN MÁS VENDIDO, MARGEN BRUTO, GANANCIA NETA) */}
+      {tabActiva === 'metricas' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div>
+              <h2 className="text-base font-black text-white flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-sky-400" />
+                Métricas de Planes, Margen Bruto & Ganancia Neta
+              </h2>
+              <p className="text-xs text-slate-400">
+                Indicá tus costos mensuales del SaaS para calcular la ganancia neta real sobre el MRR activo.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3 py-2 rounded-xl text-xs">
+              <label className="font-bold text-slate-400">Costos Mensuales SaaS ($):</label>
+              <input
+                type="number"
+                min="0"
+                value={costosMensualesSaas}
+                onChange={(e) => setCostosMensualesSaas(Math.max(0, Number(e.target.value) || 0))}
+                className="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono font-bold"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <span className="text-[11px] font-bold uppercase text-slate-400">Plan Más Elegido</span>
+              <p className="text-xl font-black text-sky-400">
+                {planMasElegido ? planMasElegido.label : 'Sin datos'}
+              </p>
+              <p className="text-xs text-slate-400">
+                {planMasElegido ? `${planMasElegido.cantidad} locales en este plan` : ''}
+              </p>
+            </div>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <span className="text-[11px] font-bold uppercase text-slate-400">Margen Bruto (MRR Activo)</span>
+              <p className="text-xl font-black text-emerald-400">
+                ${margenBrutoSaas.toLocaleString('es-AR')}
+              </p>
+              <p className="text-xs text-slate-400">Sobre {clientesActivosPagos.length} clientes pagos activos</p>
+            </div>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1">
+              <span className="text-[11px] font-bold uppercase text-slate-400">Ganancia Neta Estimada</span>
+              <p className={`text-xl font-black ${gananciaNetaSaas >= 0 ? 'text-white' : 'text-rose-400'}`}>
+                ${gananciaNetaSaas.toLocaleString('es-AR')}
+              </p>
+              <p className="text-xs text-slate-400">
+                MRR (${mrrTotal.toLocaleString('es-AR')}) − Costos (${Number(costosMensualesSaas).toLocaleString('es-AR')})
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            {conteoPorPlan.map((item) => (
+              <div key={item.tier} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+                <p className="font-bold text-slate-300">{item.label}</p>
+                <p className="text-lg font-black text-white mt-1">{item.cantidad} locales</p>
+                <p className="text-[11px] text-emerald-400 font-mono mt-0.5">
+                  ${item.ingresosPlan.toLocaleString('es-AR')}/mes
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB CONSULTAS EXTERNAS */}
       {tabActiva === 'consultas' && <SuperAdminConsultasExternas />}
 
-      {/* TAB 3: VIERNES DE MEJORAS */}
+      {/* TAB VIERNES DE MEJORAS */}
       {tabActiva === 'mejoras' && (
         <div className="space-y-4">
           <form
@@ -1281,17 +1838,22 @@ export const SuperAdminView = () => {
         </div>
       )}
 
-      {/* TAB 4: ANUNCIO GLOBAL */}
+      {/* TAB ANUNCIO GLOBAL (48 HORAS) */}
       {tabActiva === 'anuncios' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
             <div className="flex items-center gap-2">
               <Megaphone className="w-5 h-5 text-sky-400" />
-              <h3 className="font-black text-base text-white">Banner de Novedades para Todos los Locales</h3>
+              <h3 className="font-black text-base text-white">Banner de Novedades para Todos los Locales (48h)</h3>
             </div>
             <p className="text-xs text-slate-400">
-              Si lo activás, aparecerá arriba en todos los locales con un botón <strong>"Estamos interesados"</strong> para medir demanda antes de programar.
+              Cada anuncio activo dura <strong>48 horas</strong>. Al cumplirse las 48 horas, se borra del chat/banner y se resetea automáticamente.
             </p>
+            {anuncioActivo && venceEnAnuncio && (
+              <p className="text-[11px] text-amber-300 font-mono">
+                Vence: {new Date(venceEnAnuncio).toLocaleString('es-AR')}
+              </p>
+            )}
 
             <textarea
               rows={3}
@@ -1309,7 +1871,7 @@ export const SuperAdminView = () => {
                   onChange={(e) => setAnuncioActivo(e.target.checked)}
                   className="rounded border-slate-700"
                 />
-                Mostrar anuncio activo en los locales
+                Mostrar anuncio activo por 48 horas
               </label>
 
               <button
@@ -1332,13 +1894,13 @@ export const SuperAdminView = () => {
                   Tiendas que hicieron clic en "Estamos interesados" en este anuncio.
                 </p>
               </div>
-              {interesadosAnuncio.length > 0 && (
+              {(interesadosAnuncio.length > 0 || mensajeAnuncio) && (
                 <button
                   type="button"
                   onClick={handleReiniciarInteresados}
                   className="text-xs text-slate-400 hover:text-white inline-flex items-center gap-1 bg-slate-800 px-3 py-1.5 rounded-xl cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Limpiar lista
+                  <RotateCcw className="w-3.5 h-3.5" /> Resetear anuncio
                 </button>
               )}
             </div>
@@ -1375,7 +1937,7 @@ export const SuperAdminView = () => {
           nombre: e.nombre,
           rubro_categoria: e.rubro_categoria,
           modulo_cursos: e.modulo_cursos,
-          plan_tier: e.plan_tier
+          plan_tier: e.plan_tier as any
         }))}
       />
 
@@ -1738,8 +2300,8 @@ export const SuperAdminView = () => {
               <span className="block text-xs font-bold text-slate-400">
                 2. Nivel de Plan (aplica precio y módulos automáticamente, podés ajustar abajo)
               </span>
-              <div className="grid grid-cols-3 gap-2">
-                {(['base', 'pro', 'multisucursal'] as PlanTier[]).map((tier) => {
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(['gratis', 'base', 'pro', 'multisucursal'] as PlanTierExt[]).map((tier) => {
                   const activo = tierActualEdicion === tier;
                   const preset = PRESETS_PLAN[tier];
                   return (
@@ -1755,7 +2317,7 @@ export const SuperAdminView = () => {
                     >
                       <span className="block">{preset.label}</span>
                       <span className={`block text-[10px] font-mono ${activo ? 'text-slate-900' : 'text-slate-400'}`}>
-                        ${preset.precioMensual.toLocaleString('es-AR')}/mes
+                        {preset.precioMensual === 0 ? 'Gratis' : `$${preset.precioMensual.toLocaleString('es-AR')}/mes`}
                       </span>
                     </button>
                   );

@@ -31,10 +31,12 @@ interface ProveedorSimple {
 }
 
 const COLORES_SUGERIDOS = ['Negro', 'Blanco', 'Gris', 'Arena', 'Azul', 'Verde'];
+const LIMITE_PRODUCTOS_GRATIS = 5;
 
 export const CatalogoStockView = () => {
   const { perfil, sucursalActiva, empresa } = useAuth();
   const esAdmin = perfil?.rol === 'admin';
+  const esPlanGratis = (empresa as any)?.plan_tier === 'gratis';
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [talles, setTalles] = useState<TalleCatalogo[]>([]);
@@ -84,6 +86,7 @@ export const CatalogoStockView = () => {
     : (perfil?.sucursal_id || sucursalActiva?.id);
 
   const sucursalEfectivaNombre = sucursalActiva?.nombre || 'Sucursal Asignada';
+  const alcanzoLimiteGratis = esPlanGratis && productos.length >= LIMITE_PRODUCTOS_GRATIS;
 
   useEffect(() => {
     if (empresa?.id) {
@@ -327,6 +330,22 @@ export const CatalogoStockView = () => {
         .eq('empresa_id', empresa.id)
         .ilike('nombre', nuevoNombre.trim())
         .maybeSingle();
+
+      if (!existente && esPlanGratis) {
+        const { count: totalActivos } = await supabase
+          .from('productos')
+          .select('id', { count: 'exact', head: true })
+          .eq('empresa_id', empresa.id)
+          .eq('activo', true);
+
+        if ((totalActivos || 0) >= LIMITE_PRODUCTOS_GRATIS) {
+          setErrorModal(
+            `El Plan Gratis permite cargar hasta ${LIMITE_PRODUCTOS_GRATIS} productos/prendas. Pasate a un plan pago para agregar más.`
+          );
+          setCreandoProducto(false);
+          return;
+        }
+      }
 
       let prodData = existente;
 
@@ -737,13 +756,20 @@ export const CatalogoStockView = () => {
           </h1>
           <p className="text-sm text-slate-400">
             Control de inventario {esAdmin ? 'y precios ' : ''}exclusivo para <strong className="text-sky-400">{sucursalEfectivaNombre}</strong>
+            {esPlanGratis && (
+              <span className="ml-2 text-xs font-bold text-amber-400">
+                · Plan Gratis ({productos.length}/{LIMITE_PRODUCTOS_GRATIS} productos)
+              </span>
+            )}
           </p>
         </div>
 
         {esAdmin && (
           <div className="flex flex-wrap gap-2">
             <button
+              disabled={alcanzoLimiteGratis}
               onClick={() => {
+                if (alcanzoLimiteGratis) return;
                 setMostrarModalNuevo(true);
                 setErrorModal(null);
                 setColoresSeleccionados([]);
@@ -755,13 +781,22 @@ export const CatalogoStockView = () => {
                   handleCambiarCategoriaModal(categorias[0].id);
                 }
               }}
-              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
+              className="bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
             >
-              <Plus className="w-4 h-4" /> Nuevo Producto Base
+              <Plus className="w-4 h-4" />
+              {alcanzoLimiteGratis ? `Límite ${LIMITE_PRODUCTOS_GRATIS} prod. alcanzado` : 'Nuevo Producto Base'}
             </button>
           </div>
         )}
       </div>
+
+      {esPlanGratis && (
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>
+            Estás en el <strong>Plan Gratis</strong>: podés cargar y probar con hasta <strong>{LIMITE_PRODUCTOS_GRATIS} productos/prendas</strong> ({productos.length} de {LIMITE_PRODUCTOS_GRATIS} usados).
+          </span>
+        </div>
+      )}
 
       {mensaje && (
         <div
