@@ -624,7 +624,7 @@ export const SuperAdminView = () => {
 
   const handleEliminarEmpresa = async (emp: EmpresaMetricas) => {
     const confirmar = window.confirm(
-      `¿Eliminar por completo el local "${emp.nombre}"? Esta acción sirve para limpiar locales de prueba y no se puede deshacer.`
+      `¿Eliminar por completo el local "${emp.nombre}" y todos sus datos asociados? Esta acción no se puede deshacer.`
     );
     if (!confirmar) return;
 
@@ -635,19 +635,13 @@ export const SuperAdminView = () => {
       });
 
       if (rpcErr) {
-        const { error: delErr } = await supabase
-          .from('empresas')
-          .delete()
-          .eq('id', emp.empresa_id);
-
-        if (delErr) {
-          alert('No se pudo eliminar el local: ' + delErr.message);
-          return;
-        }
+        alert('No se pudo eliminar el local por completo: ' + rpcErr.message);
+        return;
       }
 
       if (editando?.empresa_id === emp.empresa_id) setEditando(null);
       await cargarTodo();
+      alert(`Local "${emp.nombre}" eliminado por completo.`);
     } finally {
       setEliminandoEmpresaId(null);
     }
@@ -1774,6 +1768,7 @@ export const SuperAdminView = () => {
                       }}
                       className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white"
                     >
+                      <option value="gratis">Gratis (5 prod.)</option>
                       <option value="base">Base</option>
                       <option value="pro">Premium + IA</option>
                       <option value="multisucursal">Multisucursal</option>
