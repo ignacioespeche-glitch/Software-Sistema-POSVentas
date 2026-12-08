@@ -267,6 +267,7 @@ export const SuperAdminView = () => {
   const [empresas, setEmpresas] = useState<EmpresaMetricas[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorAcceso, setErrorAcceso] = useState<string | null>(null);
+  const [eliminandoEmpresaId, setEliminandoEmpresaId] = useState<string | null>(null);
 
   const [tabActiva, setTabActiva] = useState<
     'clientes' | 'prueba' | 'planes' | 'metricas' | 'consultas' | 'anuncios' | 'mejoras'
@@ -550,6 +551,37 @@ export const SuperAdminView = () => {
       modulo_cursos: preset.modulo_cursos,
       cursos_libre_eleccion: preset.cursos_libre_eleccion
     });
+  };
+
+  const handleEliminarEmpresa = async (emp: EmpresaMetricas) => {
+    const confirmar = window.confirm(
+      `¿Eliminar por completo el local "${emp.nombre}"? Esta acción sirve para limpiar locales de prueba y no se puede deshacer.`
+    );
+    if (!confirmar) return;
+
+    setEliminandoEmpresaId(emp.empresa_id);
+    try {
+      const { error: rpcErr } = await supabase.rpc('eliminar_empresa_superadmin', {
+        p_empresa_id: emp.empresa_id
+      });
+
+      if (rpcErr) {
+        const { error: delErr } = await supabase
+          .from('empresas')
+          .delete()
+          .eq('id', emp.empresa_id);
+
+        if (delErr) {
+          alert('No se pudo eliminar el local: ' + delErr.message);
+          return;
+        }
+      }
+
+      if (editando?.empresa_id === emp.empresa_id) setEditando(null);
+      await cargarTodo();
+    } finally {
+      setEliminandoEmpresaId(null);
+    }
   };
 
   const handleGuardarDetallesPlanes = async (e: React.FormEvent) => {
@@ -1465,6 +1497,20 @@ export const SuperAdminView = () => {
                       className="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3 py-2 rounded-xl text-xs cursor-pointer transition-colors"
                     >
                       Configurar
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={eliminandoEmpresaId === emp.empresa_id}
+                      onClick={() => handleEliminarEmpresa(emp)}
+                      title={`Eliminar local ${emp.nombre}`}
+                      className="p-2 bg-rose-500/10 hover:bg-rose-600 border border-rose-500/30 text-rose-400 hover:text-white rounded-xl cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      {eliminandoEmpresaId === emp.empresa_id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 </div>
