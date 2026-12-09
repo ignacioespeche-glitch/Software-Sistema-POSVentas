@@ -51,6 +51,17 @@ const MESES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
 
+const RUTA_POR_ACCESO: Record<string, string> = {
+  ventas: '/',
+  caja: '/caja',
+  reservas: '/reservas',
+  cambios: '/cambios',
+  catalogo: '/catalogo',
+  traspasos: '/traspasos',
+  tareas: '/tareas',
+  calendario: '/calendario'
+};
+
 interface MetricaMes {
   anio: number;
   mes: number;
@@ -95,7 +106,7 @@ export const AdminView = () => {
   const [guardandoProv, setGuardandoProv] = useState(false);
 
   // Accesos rápidos configurables de la barra superior (máximo 3)
-  const [accesosRapidos, setAccesosRapidos] = useState<string[]>([]);
+  const [accesosRapidos, setAccesosRapidos] = useState<string[]>(['ventas', 'caja', 'catalogo']);
   const [guardandoAccesos, setGuardandoAccesos] = useState(false);
 
   // Integraciones E-Commerce (Tiendanube + API Web Propia)
@@ -165,8 +176,24 @@ export const AdminView = () => {
       if (empData) {
         setMaxDescuentoPct(Number(empData.max_descuento_vendedor_pct ?? 10));
         setPinAdmin(empData.pin_autorizacion_admin || '1234');
-        if (Array.isArray(empData.accesos_rapidos)) {
+        if (Array.isArray(empData.accesos_rapidos) && empData.accesos_rapidos.length > 0) {
           setAccesosRapidos(empData.accesos_rapidos.slice(0, 3));
+        } else {
+          try {
+            const rawLocal =
+              localStorage.getItem(`gemi_accesos_directos_${empresaIdEfectivo}`) ||
+              localStorage.getItem('gemi_accesos_directos');
+            if (rawLocal) {
+              const rutas = JSON.parse(rawLocal) as string[];
+              const ids = rutas
+                .map((r) => Object.entries(RUTA_POR_ACCESO).find(([, path]) => path === r)?.[0] || r)
+                .filter(Boolean)
+                .slice(0, 3);
+              if (ids.length > 0) setAccesosRapidos(ids);
+            }
+          } catch {
+            // Ignorar error de parseo
+          }
         }
       }
 
@@ -391,7 +418,8 @@ export const AdminView = () => {
     if (!empresaIdEfectivo || !provNombre.trim()) return;
 
     setGuardandoProv(true);
-    const pctNum = provEsConcesion ? Math.min(100, Math.max(0, Number(provPorcentaje) || 0)) : 0;
+    const limpioPct = provPorcentaje.replace(',', '.').replace(/[^\d.]/g, '');
+    const pctNum = provEsConcesion ? Math.min(100, Math.max(0, parseFloat(limpioPct) || 0)) : 0;
 
     const payload = {
       empresa_id: empresaIdEfectivo,
@@ -415,7 +443,7 @@ export const AdminView = () => {
     }
 
     resetFormProveedor();
-    cargarDatosAdmin();
+    await cargarDatosAdmin();
   };
 
   const handleEditarProveedor = (prov: ProveedorItem) => {
@@ -425,6 +453,7 @@ export const AdminView = () => {
     setProvAlias(prov.alias_cbu || '');
     setProvEsConcesion(Boolean(prov.es_concesion));
     setProvPorcentaje(String(prov.porcentaje_defecto ?? 0));
+    document.getElementById('proveedores-concesiones')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleEliminarProveedor = async (prov: ProveedorItem) => {
@@ -435,7 +464,7 @@ export const AdminView = () => {
       return;
     }
     if (editandoProvId === prov.id) resetFormProveedor();
-    cargarDatosAdmin();
+    await cargarDatosAdmin();
   };
 
   // Cálculo de ventas y saldos pendientes por concesionante
@@ -590,18 +619,25 @@ export const AdminView = () => {
     setAccesosRapidos(nuevaLista);
     setGuardandoAccesos(true);
 
-    const { error } = await supabase
+    const rutasSeleccionadas = nuevaLista
+      .map((id) => RUTA_POR_ACCESO[id])
+      .filter(Boolean);
+
+    try {
+      localStorage.setItem(`gemi_accesos_directos_${empresaIdEfectivo}`, JSON.stringify(rutasSeleccionadas));
+      localStorage.setItem('gemi_accesos_directos', JSON.stringify(rutasSeleccionadas));
+    } catch {
+      // Ignorar error de localStorage
+    }
+
+    await supabase
       .from('empresas')
       .update({ accesos_rapidos: nuevaLista })
       .eq('id', empresaIdEfectivo);
 
     setGuardandoAccesos(false);
 
-    if (error) {
-      alert('Error guardando accesos rápidos: ' + error.message);
-      return;
-    }
-
+    window.dispatchEvent(new Event('gemi_accesos_actualizados'));
     window.dispatchEvent(
       new CustomEvent('gemi:accesos-rapidos-actualizados', { detail: nuevaLista })
     );
@@ -977,7 +1013,7 @@ export const AdminView = () => {
               Proveedores & Productos a Concesión
             </h2>
             <p className="text-xs text-slate-400">
-              Cargá proveedores, definí el <strong>% a liquidar al concesionante</strong> y separá automáticamente lo vendido en concesión de la plata propia del local.
+              Cargá proveedores, escribí el <strong>% a liquidar al concesionante</strong> directamente y separá lo vendido en concesión de la plata propia del local.
             </p>
           </div>
         </div>
@@ -1023,10 +1059,9 @@ export const AdminView = () => {
           <div>
             <label className="block uppercase font-bold text-slate-400 mb-1">% Concesionante</label>
             <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.5"
+              type="text"
+              inputMode="decimal"
+              placeholder="Ej. 70"
               disabled={!provEsConcesion}
               value={provPorcentaje}
               onChange={(e) => setProvPorcentaje(e.target.value)}
@@ -1886,11 +1921,10 @@ export const AdminView = () => {
                 Tope Descuento Vendedor (%)
               </label>
               <input
-                type="number"
-                min="0"
-                max="100"
+                type="text"
+                inputMode="decimal"
                 value={maxDescuentoPct}
-                onChange={(e) => setMaxDescuentoPct(Number(e.target.value))}
+                onChange={(e) => setMaxDescuentoPct(Number(e.target.value.replace(/[^\d.]/g, '')) || 0)}
                 className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
               />
             </div>

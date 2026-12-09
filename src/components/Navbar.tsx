@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../lib/supabase';
-import { BotonTema } from './BotonTema';
 import {
   Menu,
   X,
@@ -22,7 +22,9 @@ import {
   WifiOff,
   Store,
   Megaphone,
-  Check
+  Check,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 const DEFAULT_ACCESOS = ['/', '/caja', '/catalogo'];
@@ -37,12 +39,12 @@ export const Navbar = () => {
     cajaActiva,
     cerrarSesion
   } = useAuth();
+  const { esClaro, toggleTema } = useTheme();
   const location = useLocation();
 
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [accesosFijados, setAccesosFijados] = useState<string[]>(DEFAULT_ACCESOS);
 
-  // Anuncio global con vigencia de 48 horas
   const [anuncioBanner, setAnuncioBanner] = useState<{
     id: string;
     mensaje: string;
@@ -135,6 +137,7 @@ export const Navbar = () => {
       const keysPosibles = [
         empId ? `gemi_accesos_directos_${empId}` : '',
         empId ? `accesos_barra_${empId}` : '',
+        empId ? `gemi_shortcuts_${empId}` : '',
         'gemi_accesos_directos',
         'accesos_directos_barra'
       ].filter(Boolean);
@@ -342,37 +345,37 @@ export const Navbar = () => {
         </div>
       )}
 
-      <header className="bg-[#121212] border-b border-zinc-800/90 px-4 py-2.5 sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
-          {/* ESQUINA SUPERIOR IZQUIERDA: Menú hamburguesa + Marca + v1.0 + Sucursal */}
-          <div className="flex items-center gap-2.5 shrink-0">
+      <header className="bg-[#121212] border-b border-zinc-800/90 px-3 py-2 sticky top-0 z-30">
+        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
+          {/* IZQUIERDA: Menú + Marca + Sucursal compacta */}
+          <div className="flex items-center gap-2 min-w-0 shrink">
             <button
               type="button"
               onClick={() => setMenuAbierto((prev) => !prev)}
               title="Abrir menú de secciones"
               aria-label="Abrir menú de secciones"
-              className="w-9 h-9 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 flex items-center justify-center cursor-pointer transition-colors"
+              className="w-8 h-8 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
             >
               {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
 
-            <Link to="/" className="flex items-center gap-2 shrink-0">
-              <span className="font-black tracking-wider text-sm sm:text-base text-white uppercase">
+            <Link to="/" className="flex items-center gap-1.5 min-w-0">
+              <span className="font-black tracking-wider text-xs sm:text-sm text-white uppercase truncate max-w-[130px] xl:max-w-[180px]">
                 {empresa?.nombre || 'GEMI'}
               </span>
-              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#1E1E1E] text-zinc-400 border border-zinc-800">
+              <span className="hidden xl:inline text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#1E1E1E] text-zinc-400 border border-zinc-800 shrink-0">
                 v1.0
               </span>
             </Link>
 
             {sucursalesDisponibles.length > 1 ? (
-              <div className="relative flex items-center">
-                <Store className="w-3.5 h-3.5 text-[#FF4500] left-2.5 absolute pointer-events-none" />
+              <div className="relative flex items-center shrink-0">
+                <Store className="w-3 h-3 text-[#FF4500] left-2 absolute pointer-events-none" />
                 <select
                   value={sucursalActiva?.id || ''}
                   onChange={(e) => cambiarSucursal(e.target.value)}
                   title="Cambiar de sucursal"
-                  className="bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-800 rounded-xl pl-7 pr-3 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:border-[#FF4500] cursor-pointer"
+                  className="bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-800 rounded-xl pl-6 pr-2 py-1 text-[11px] font-bold text-zinc-100 focus:outline-none focus:border-[#FF4500] cursor-pointer max-w-[135px] truncate"
                 >
                   {sucursalesDisponibles.map((s) => (
                     <option key={s.id} value={s.id} className="bg-[#1E1E1E] text-white">
@@ -383,16 +386,16 @@ export const Navbar = () => {
               </div>
             ) : (
               sucursalActiva?.nombre && (
-                <span className="hidden sm:inline-flex items-center gap-1.5 bg-[#1E1E1E] border border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-bold text-zinc-200">
-                  <Store className="w-3.5 h-3.5 text-[#FF4500]" />
-                  {sucursalActiva.nombre}
+                <span className="hidden md:inline-flex items-center gap-1 bg-[#1E1E1E] border border-zinc-800 rounded-xl px-2.5 py-1 text-[11px] font-bold text-zinc-200 max-w-[135px] truncate shrink-0">
+                  <Store className="w-3 h-3 text-[#FF4500] shrink-0" />
+                  <span className="truncate">{sucursalActiva.nombre}</span>
                 </span>
               )
             )}
           </div>
 
-          {/* CENTRO: 3 accesos elegidos + GEMI AI fijo + Panel Admin fijo + Modo claro fijo */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+          {/* CENTRO: 3 accesos + GEMI AI + Panel Admin + Cuadradito de Sol/Luna */}
+          <div className="flex items-center gap-1 min-w-0">
             {accesosFinales.map((item) => {
               const Icon = item.icon;
               const activa = location.pathname === item.path;
@@ -400,14 +403,15 @@ export const Navbar = () => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 border ${
+                  title={item.label}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all shrink-0 border ${
                     activa
                       ? 'bg-[#FF4500] text-white border-[#FF4500] shadow-sm shadow-[#FF4500]/30'
                       : 'bg-[#1E1E1E]/80 text-zinc-200 hover:text-white hover:bg-zinc-800 border-zinc-800'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{item.label}</span>
                 </Link>
               );
             })}
@@ -415,48 +419,59 @@ export const Navbar = () => {
             {verGemiAi && (
               <Link
                 to="/gemi-ai"
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 border ${
+                title="GEMI AI"
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all shrink-0 border ${
                   location.pathname === '/gemi-ai'
                     ? 'bg-[#FF4500] text-white border-[#FF4500] shadow-sm shadow-[#FF4500]/30'
                     : 'bg-[#1E1E1E]/80 text-zinc-200 hover:text-white hover:bg-zinc-800 border-zinc-800'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#FF4500]" />
-                <span>GEMI AI</span>
+                <Sparkles className="w-3.5 h-3.5 text-[#FF4500] shrink-0" />
+                <span className="hidden md:inline">GEMI AI</span>
               </Link>
             )}
 
             {verAdmin && (
               <Link
                 to="/admin"
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 border ${
+                title="Panel Admin"
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all shrink-0 border ${
                   location.pathname === '/admin'
                     ? 'bg-[#FF4500] text-white border-[#FF4500] shadow-sm shadow-[#FF4500]/30'
                     : 'bg-[#1E1E1E]/80 text-amber-300 hover:text-white hover:bg-zinc-800 border-amber-500/30'
                 }`}
               >
-                <Shield className="w-3.5 h-3.5 text-amber-400" />
-                <span>Panel Admin</span>
+                <Shield className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="hidden md:inline">Panel Admin</span>
               </Link>
             )}
 
-            <BotonTema compacto className="shrink-0 py-1.5" />
+            <button
+              type="button"
+              onClick={toggleTema}
+              title={esClaro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+              aria-label={esClaro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+              className="w-8 h-8 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 border border-zinc-800 text-amber-400 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            >
+              {esClaro ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+            </button>
           </div>
 
           {/* DERECHA: Online + Estado Caja + Usuario/Rol + Salir */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {pendientesSincronizar > 0 && (
               <button
                 type="button"
                 onClick={sincronizarVentasOffline}
-                className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold cursor-pointer"
+                className="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold cursor-pointer"
               >
                 Sync ({pendientesSincronizar})
               </button>
             )}
 
             <span
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              title={isOnline ? 'Conectado' : 'Sin conexión'}
+              className={`hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border ${
                 isOnline
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                   : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
@@ -467,7 +482,8 @@ export const Navbar = () => {
             </span>
 
             <span
-              className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              title={cajaActiva ? 'Caja abierta' : 'Caja cerrada'}
+              className={`hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border ${
                 cajaActiva
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                   : 'bg-zinc-900 border-zinc-800 text-zinc-400'
@@ -477,11 +493,11 @@ export const Navbar = () => {
               {cajaActiva ? 'Abierta' : 'Cerrada'}
             </span>
 
-            <div className="hidden sm:block text-right leading-tight">
-              <span className="text-xs font-bold text-white block">
+            <div className="hidden 2xl:block text-right leading-tight">
+              <span className="text-[11px] font-bold text-white block">
                 {perfil?.nombre} {perfil?.apellido}
               </span>
-              <span className="text-[10px] font-black uppercase text-[#FF4500] block">
+              <span className="text-[9px] font-black uppercase text-[#FF4500] block">
                 {perfil?.rol === 'admin' ? 'ADMIN' : perfil?.rol || 'USUARIO'}
               </span>
             </div>
@@ -490,9 +506,9 @@ export const Navbar = () => {
               type="button"
               onClick={cerrarSesion}
               title="Cerrar sesión"
-              className="p-2 rounded-xl bg-[#1E1E1E] hover:bg-rose-500/20 border border-zinc-800 text-zinc-400 hover:text-rose-400 transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-xl bg-[#1E1E1E] hover:bg-rose-500/20 border border-zinc-800 text-zinc-400 hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -597,7 +613,14 @@ export const Navbar = () => {
               </div>
 
               <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-2">
-                <BotonTema />
+                <button
+                  type="button"
+                  onClick={toggleTema}
+                  className="px-3 py-2 rounded-xl bg-[#1E1E1E] hover:bg-zinc-800 text-xs font-bold text-amber-400 flex items-center gap-1.5 cursor-pointer"
+                >
+                  {esClaro ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                  <span>{esClaro ? 'Modo oscuro' : 'Modo claro'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
