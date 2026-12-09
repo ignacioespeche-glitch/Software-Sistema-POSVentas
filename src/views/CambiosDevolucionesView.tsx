@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { 
-  RefreshCw, 
-  AlertOctagon, 
-  CheckCircle2 
+import { registrarAuditoria } from '../lib/auditoria';
+import {
+  RefreshCw,
+  AlertOctagon,
+  CheckCircle2
 } from 'lucide-react';
 
 interface PrendaVariante {
@@ -17,7 +18,7 @@ interface PrendaVariante {
 }
 
 export const CambiosDevolucionesView = () => {
-  const { sucursalActiva, cajaActiva } = useAuth();
+  const { perfil, empresa, sucursalActiva, cajaActiva } = useAuth();
 
   const [variantes, setVariantes] = useState<PrendaVariante[]>([]);
   const [varianteEntranteId, setVarianteEntranteId] = useState('');
@@ -25,6 +26,7 @@ export const CambiosDevolucionesView = () => {
   const [motivo, setMotivo] = useState<'cambio_talle' | 'cambio_modelo' | 'falla_merma'>('cambio_talle');
   const [metodoPagoDiferencia, setMetodoPagoDiferencia] = useState<'efectivo' | 'transferencia' | 'tarjeta'>('efectivo');
   const [observaciones, setObservaciones] = useState('');
+  const [guardando, setGuardando] = useState(false);
   const [resultadoOperacion, setResultadoOperacion] = useState<any | null>(null);
 
   useEffect(() => {
@@ -50,16 +52,18 @@ export const CambiosDevolucionesView = () => {
     if (data) {
       const items: PrendaVariante[] = data.map((v: any) => ({
         id: v.id,
-        productoNombre: v.productos.nombre,
+        productoNombre: v.productos?.nombre || 'Prenda',
         color: v.color,
         talle: v.talles_catalogo?.etiqueta || '',
-        precioVenta: v.productos.precio_venta,
-        stockActual: v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalActiva.id)?.cantidad || 0
+        precioVenta: Number(v.productos?.precio_venta || 0),
+        stockActual: Number(
+          v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalActiva.id)?.cantidad || 0
+        )
       }));
       setVariantes(items);
       if (items.length > 0) {
-        setVarianteEntranteId(items[0].id);
-        setVarianteSalienteId(items[0].id);
+        setVarianteEntranteId((prev) => prev || items[0].id);
+        setVarianteSalienteId((prev) => prev || items[0].id);
       }
     }
   };
@@ -75,6 +79,9 @@ export const CambiosDevolucionesView = () => {
     e.preventDefault();
     if (!sucursalActiva) return;
 
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
+    const usuarioIdEfectivo = perfil?.id || null;
+
     if (motivo !== 'falla_merma' && !cajaActiva) {
       alert('Se requiere un turno de caja abierto en ' + sucursalActiva.nombre);
       return;
@@ -85,17 +92,22 @@ export const CambiosDevolucionesView = () => {
       return;
     }
 
-    const dummyUsuarioId = '00000000-0000-0000-0000-000000000000';
-
+    setGuardando(true);
     try {
       if (motivo === 'falla_merma') {
         if (prendaEntrante) {
           const nuevoStock = Math.max(0, prendaEntrante.stockActual - 1);
           await supabase
             .from('stock_sucursal')
-            .update({ cantidad: nuevoStock, updated_at: new Date().toISOString() })
-            .eq('variante_id', prendaEntrante.id)
-            .eq('sucursal_id', sucursalActiva.id);
+            .upsert(
+              {
+                variante_id: prendaEntrante.id,
+                sucursal_id: sucursalActiva.id,
+                cantidad: nuevoStock,
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: 'variante_id,sucursal_id' }
+            );
 
           await supabase.from('movimientos_stock').insert({
             variante_id: prendaEntrante.id,
@@ -103,8 +115,19 @@ export const CambiosDevolucionesView = () => {
             tipo_movimiento: 'falla_merma',
             cantidad_delta: -1,
             stock_resultante: nuevoStock,
-            usuario_id: dummyUsuarioId
+            usuario_id: usuarioIdEfectivo
           });
+
+          if (empresaIdEfectivo) {
+            await registrarAuditoria({
+              empresaId: empresaIdEfectivo,
+              sucursalId: sucursalActiva.id,
+              usuarioId: usuarioIdEfectivo || undefined,
+              usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+              accion: 'FALLA_MERMA_REGISTRADA',
+              detalle: `Baja por falla/merma: ${prendaEntrante.productoNombre} (${prendaEntrante.color} · Talle ${prendaEntrante.talle}) en ${sucursalActiva.nombre}${observaciones ? ` · Obs: ${observaciones}` : ''}.`
+            });
+          }
         }
 
         setResultadoOperacion({
@@ -129,38 +152,78 @@ export const CambiosDevolucionesView = () => {
           const stockSalienteNuevo = prendaSaliente.stockActual - 1;
           await supabase
             .from('stock_sucursal')
-            .update({ cantidad: stockSalienteNuevo, updated_at: new Date().toISOString() })
-            .eq('variante_id', prendaSaliente.id)
-            .eq('sucursal_id', sucursalActiva.id);
+            .upsert(
+              {
+                variante_id: prendaSaliente.id,
+                sucursal_id: sucursalActiva.id,
+                cantidad: stockSalienteNuevo,
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: 'variante_id,sucursal_id' }
+            );
 
-          if (diferenciaMonto > 0 && cajaActiva) {
-            await supabase.from('ventas').insert({
+          const montoCobrado = diferenciaMonto > 0 ? diferenciaMonto : 0;
+          const metodoRegistro = diferenciaMonto > 0 ? metodoPagoDiferencia : 'cambio';
+          const tipoEtiqueta = motivo === 'cambio_talle' ? 'Cambio de talle' : 'Cambio por prenda';
+
+          const { data: ventaCambio, error: ventaErr } = await supabase
+            .from('ventas')
+            .insert({
+              empresa_id: empresaIdEfectivo || null,
               sucursal_id: sucursalActiva.id,
-              caja_turno_id: cajaActiva.id,
-              vendedor_id: dummyUsuarioId,
-              subtotal: diferenciaMonto,
-              total_final: diferenciaMonto,
-              metodo_pago: metodoPagoDiferencia,
+              caja_turno_id: cajaActiva?.id || null,
+              vendedor_id: usuarioIdEfectivo,
+              subtotal: montoCobrado,
+              total_final: montoCobrado,
+              metodo_pago: metodoRegistro,
               estado: 'completada'
+            })
+            .select('id')
+            .single();
+
+          if (ventaErr) throw ventaErr;
+
+          if (ventaCambio?.id) {
+            await supabase.from('ventas_detalle').insert({
+              venta_id: ventaCambio.id,
+              variante_id: prendaSaliente.id,
+              cantidad: 1,
+              precio_unitario_cobrado: montoCobrado,
+              costo_unitario_historico: 0,
+              subtotal_linea: montoCobrado
+            });
+          }
+
+          if (empresaIdEfectivo) {
+            await registrarAuditoria({
+              empresaId: empresaIdEfectivo,
+              sucursalId: sucursalActiva.id,
+              usuarioId: usuarioIdEfectivo || undefined,
+              usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+              accion: motivo === 'cambio_talle' ? 'CAMBIO_TALLE' : 'CAMBIO_PRENDA',
+              detalle: `${tipoEtiqueta}: entró ${prendaEntrante.productoNombre} (${prendaEntrante.color} · Talle ${prendaEntrante.talle}) y salió ${prendaSaliente.productoNombre} (${prendaSaliente.color} · Talle ${prendaSaliente.talle}) · Dif: ${diferenciaMonto === 0 ? '$0' : diferenciaMonto > 0 ? `+$${diferenciaMonto.toLocaleString('es-AR')} (${metodoPagoDiferencia})` : `-$${Math.abs(diferenciaMonto).toLocaleString('es-AR')} a favor`}${observaciones ? ` · Obs: ${observaciones}` : ''}.`
             });
           }
 
           setResultadoOperacion({
             tipo: 'cambio',
             diferencia: diferenciaMonto,
-            mensaje: diferenciaMonto === 0 
-              ? 'Cambio mano a mano procesado: stock ajustado con saldo $0 en caja.' 
-              : diferenciaMonto > 0 
-                ? `Cambio con diferencia cobrada: +$${diferenciaMonto.toLocaleString()} en caja.`
-                : `Saldo a favor del cliente: -$${Math.abs(diferenciaMonto).toLocaleString()} (Vale / Nota de crédito).`
+            mensaje:
+              diferenciaMonto === 0
+                ? 'Cambio registrado en el turno y en el historial: stock ajustado con saldo $0 en caja.'
+                : diferenciaMonto > 0
+                ? `Cambio registrado con diferencia cobrada: +$${diferenciaMonto.toLocaleString('es-AR')} en caja.`
+                : `Cambio registrado con saldo a favor del cliente: -$${Math.abs(diferenciaMonto).toLocaleString('es-AR')} (Vale / Nota de crédito).`
           });
         }
       }
 
       setObservaciones('');
-      cargarVariantes();
+      await cargarVariantes();
     } catch (err: any) {
       alert('Error procesando cambio: ' + err.message);
+    } finally {
+      setGuardando(false);
     }
   };
 
@@ -172,7 +235,8 @@ export const CambiosDevolucionesView = () => {
           Cambios, Devoluciones & Gestión de Fallas
         </h1>
         <p className="text-sm text-slate-400">
-          Reingreso de prendas devueltas, egreso de nuevos talles y control de mermas de taller para <span className="text-sky-400 font-semibold">{sucursalActiva?.nombre}</span>.
+          Reingreso de prendas devueltas, egreso de nuevos talles y control de mermas de taller para{' '}
+          <span className="text-sky-400 font-semibold">{sucursalActiva?.nombre}</span>.
         </p>
       </div>
 
@@ -222,7 +286,9 @@ export const CambiosDevolucionesView = () => {
 
             <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
               <label className="block text-xs uppercase font-bold text-slate-400">
-                {motivo === 'falla_merma' ? 'Prenda que se Da de Baja' : 'Prenda Devuelta por el Cliente (Entra al Stock)'}
+                {motivo === 'falla_merma'
+                  ? 'Prenda que se Da de Baja'
+                  : 'Prenda Devuelta por el Cliente (Entra al Stock)'}
               </label>
               <select
                 value={varianteEntranteId}
@@ -267,7 +333,7 @@ export const CambiosDevolucionesView = () => {
                       key={m}
                       type="button"
                       onClick={() => setMetodoPagoDiferencia(m)}
-                      className={`py-1.5 px-2 rounded border text-xs font-bold capitalize ${
+                      className={`py-1.5 px-2 rounded border text-xs font-bold capitalize cursor-pointer ${
                         metodoPagoDiferencia === m
                           ? 'bg-emerald-600 border-emerald-500 text-white'
                           : 'bg-slate-900 border-slate-800 text-slate-300'
@@ -281,7 +347,9 @@ export const CambiosDevolucionesView = () => {
             )}
 
             <div>
-              <label className="block text-xs uppercase font-bold text-slate-400 mb-1">Notas / Motivo del Cambio</label>
+              <label className="block text-xs uppercase font-bold text-slate-400 mb-1">
+                Notas / Motivo del Cambio
+              </label>
               <input
                 type="text"
                 placeholder="Ej. Talle M le quedó chico, se lleva L"
@@ -293,9 +361,10 @@ export const CambiosDevolucionesView = () => {
 
             <button
               type="submit"
-              className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-3 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              disabled={guardando}
+              className="w-full bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 text-slate-950 font-black py-3 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer"
             >
-              Procesar Operación
+              {guardando ? 'Procesando...' : 'Procesar Operación'}
             </button>
           </form>
         </div>
@@ -327,14 +396,20 @@ export const CambiosDevolucionesView = () => {
 
                 <div className="p-4 bg-slate-950 rounded-lg border border-slate-800 space-y-1">
                   <span className="font-bold uppercase text-[10px] text-slate-400">Resultado en Caja:</span>
-                  <p className={`text-xl font-black ${
-                    diferenciaMonto === 0 ? 'text-emerald-400' : diferenciaMonto > 0 ? 'text-sky-400' : 'text-amber-400'
-                  }`}>
-                    {diferenciaMonto === 0 
-                      ? 'Saldo $0 (Mano a Mano)' 
-                      : diferenciaMonto > 0 
-                        ? `Cobrar +$${diferenciaMonto.toLocaleString()}` 
-                        : `Saldo a Favor -$${Math.abs(diferenciaMonto).toLocaleString()}`}
+                  <p
+                    className={`text-xl font-black ${
+                      diferenciaMonto === 0
+                        ? 'text-emerald-400'
+                        : diferenciaMonto > 0
+                        ? 'text-sky-400'
+                        : 'text-amber-400'
+                    }`}
+                  >
+                    {diferenciaMonto === 0
+                      ? 'Saldo $0 (Mano a Mano)'
+                      : diferenciaMonto > 0
+                      ? `Cobrar +$${diferenciaMonto.toLocaleString()}`
+                      : `Saldo a Favor -$${Math.abs(diferenciaMonto).toLocaleString()}`}
                   </p>
                 </div>
               </div>
