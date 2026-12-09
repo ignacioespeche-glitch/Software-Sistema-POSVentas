@@ -4,14 +4,14 @@ import { supabase } from '../lib/supabase';
 import { guardarVentaOffline } from '../lib/offlineSync';
 import { registrarAuditoria } from '../lib/auditoria';
 import { playGemiSound } from '../lib/sound';
-import { 
-  Search, 
-  ShoppingCart, 
-  Trash2, 
-  PauseCircle, 
-  Plus, 
-  CheckCircle, 
-  MessageSquare, 
+import {
+  Search,
+  ShoppingCart,
+  Trash2,
+  PauseCircle,
+  Plus,
+  CheckCircle,
+  MessageSquare,
   AlertTriangle,
   AlertCircle,
   Receipt,
@@ -56,10 +56,8 @@ export const PosView = () => {
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todos');
   const [categorias, setCategorias] = useState<any[]>([]);
 
-  // Reglas de seguridad de descuentos de la empresa
   const [reglasDescuento, setReglasDescuento] = useState({ maxPct: 10, pinAdmin: '1234' });
 
-  // Estado de configuración fiscal ARCA de la empresa
   const [arcaHabilitado, setArcaHabilitado] = useState(false);
   const [arcaCondicionEmisor, setArcaCondicionEmisor] = useState<'monotributo' | 'responsable_inscripto' | 'exento'>('monotributo');
   const [emitirFacturaArca, setEmitirFacturaArca] = useState(false);
@@ -111,6 +109,8 @@ export const PosView = () => {
 
   const [mostrarModalHistorial, setMostrarModalHistorial] = useState(false);
   const [ventasTurno, setVentasTurno] = useState<any[]>([]);
+  const [logsTurno, setLogsTurno] = useState<any[]>([]);
+  const [reservasTurno, setReservasTurno] = useState<any[]>([]);
   const [ticketDetalleVendedor, setTicketDetalleVendedor] = useState<any | null>(null);
 
   useEffect(() => {
@@ -215,35 +215,84 @@ export const PosView = () => {
   };
 
   const cargarHistorialTurnoVendedor = async () => {
-    if (!cajaActiva) return;
+    if (!cajaActiva || !sucursalActiva) return;
 
-    const { data } = await supabase
-      .from('ventas')
-      .select(`
-        *,
-        clientes (nombre, telefono_whatsapp),
-        ventas_detalle (
-          id,
-          cantidad,
-          precio_unitario_cobrado,
-          subtotal_linea,
-          es_concesion,
-          porcentaje_concesion,
-          monto_concesion,
-          monto_local,
-          variantes (
-            color,
-            talles_catalogo (etiqueta),
-            productos (nombre)
+    const [resVentas, resLogs, resReservas] = await Promise.all([
+      supabase
+        .from('ventas')
+        .select(`
+          *,
+          clientes (nombre, telefono_whatsapp),
+          ventas_detalle (
+            id,
+            cantidad,
+            precio_unitario_cobrado,
+            subtotal_linea,
+            es_concesion,
+            porcentaje_concesion,
+            monto_concesion,
+            monto_local,
+            variantes (
+              color,
+              talles_catalogo (etiqueta),
+              productos (nombre)
+            )
           )
-        )
-      `)
-      .eq('caja_turno_id', cajaActiva.id)
-      .eq('estado', 'completada')
-      .order('created_at', { ascending: false });
+        `)
+        .eq('caja_turno_id', cajaActiva.id)
+        .eq('estado', 'completada')
+        .order('created_at', { ascending: false }),
+      empresa?.id
+        ? supabase
+            .from('auditoria_logs')
+            .select('*')
+            .eq('empresa_id', empresa.id)
+            .eq('sucursal_id', sucursalActiva.id)
+            .order('created_at', { ascending: false })
+            .limit(40)
+        : Promise.resolve({ data: [] }),
+      supabase
+        .from('reservas')
+        .select(`
+          *,
+          clientes (nombre, telefono_whatsapp),
+          reservas_detalle (
+            cantidad,
+            precio_unitario,
+            variantes (
+              color,
+              talles_catalogo (etiqueta),
+              productos (nombre)
+            )
+          )
+        `)
+        .eq('caja_turno_id', cajaActiva.id)
+        .order('created_at', { ascending: false })
+    ]);
 
-    if (data) setVentasTurno(data);
+    if (resVentas.data) setVentasTurno(resVentas.data);
+    if (resLogs.data) setLogsTurno(resLogs.data);
+    if (resReservas.data) setReservasTurno(resReservas.data);
     setMostrarModalHistorial(true);
+  };
+
+  const obtenerContextoOperacionTicket = (ticket: any) => {
+    const tMs = new Date(ticket.created_at).getTime();
+
+    const logCercano = logsTurno.find((l: any) => {
+      const lMs = new Date(l.created_at).getTime();
+      return Math.abs(lMs - tMs) <= 2 * 60 * 1000;
+    });
+
+    const reservaCercana = reservasTurno.find((r: any) => {
+      const rMs = new Date(r.created_at).getTime();
+      const coincideMonto =
+        Math.abs(Number(r.monto_senia || 0) - Number(ticket.total_final || 0)) < 1 ||
+        Math.abs(Number(r.saldo_pendiente || 0) - Number(ticket.total_final || 0)) < 1;
+      return Math.abs(rMs - tMs) <= 2 * 60 * 1000 || coincideMonto;
+    });
+
+    return { logCercano, reservaCercana };
   };
 
   const carritoActual = carritos.find((c) => c.id === carritoActivoId) || carritos[0];
@@ -674,6 +723,10 @@ export const PosView = () => {
     return coincideTexto && coincideCategoria;
   });
 
+  const contextoTicketSeleccionado = ticketDetalleVendedor
+    ? obtenerContextoOperacionTicket(ticketDetalleVendedor)
+    : null;
+
   return (
     <div className="max-w-7xl mx-auto p-4 flex flex-col lg:flex-row gap-6 relative">
       {toastExito?.mostrar && (
@@ -692,8 +745,8 @@ export const PosView = () => {
                     : '¡Venta registrada con éxito!'}
                 </h4>
                 <p className="text-xs text-slate-300">
-                  {toastExito.offline 
-                    ? 'Guardada en memoria local. Se sincronizará al volver la red.' 
+                  {toastExito.offline
+                    ? 'Guardada en memoria local. Se sincronizará al volver la red.'
                     : `Cobrado: $${toastExito.monto.toLocaleString()}${toastExito.clienteNombre ? ` • ${toastExito.clienteNombre}` : ''}`}
                 </p>
                 {toastExito.arcaInfo && (
@@ -1165,8 +1218,8 @@ export const PosView = () => {
                     <span className="font-mono text-xs">
                       ${Math.max(
                         0,
-                        subtotal - (tipoDescuentoTemp === 'porcentaje' 
-                          ? (subtotal * (parseFloat(valorDescuentoTemp) || 0)) / 100 
+                        subtotal - (tipoDescuentoTemp === 'porcentaje'
+                          ? (subtotal * (parseFloat(valorDescuentoTemp) || 0)) / 100
                           : (parseFloat(valorDescuentoTemp) || 0))
                       ).toLocaleString()}
                     </span>
@@ -1210,7 +1263,7 @@ export const PosView = () => {
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-6 space-y-4 my-auto">
             <h3 className="text-lg font-black text-white uppercase tracking-wider">Finalizar Venta</h3>
-            
+
             {errorCobro && (
               <div className="p-3 bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-lg text-xs font-semibold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1533,18 +1586,82 @@ export const PosView = () => {
 
                 <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
                   <div className="flex justify-between items-baseline border-b border-slate-800 pb-2 text-xs">
-                    <span className="text-slate-400">Hora: {new Date(ticketDetalleVendedor.created_at).toLocaleTimeString()} hs</span>
-                    <span className="font-bold text-emerald-400 text-sm">${Number(ticketDetalleVendedor.total_final).toLocaleString()}</span>
+                    <span className="text-slate-400">
+                      Hora: {new Date(ticketDetalleVendedor.created_at).toLocaleTimeString()} hs
+                    </span>
+                    <span className="font-bold text-emerald-400 text-sm">
+                      ${Number(ticketDetalleVendedor.total_final).toLocaleString()}
+                    </span>
                   </div>
+
+                  {contextoTicketSeleccionado?.logCercano &&
+                    ['CAMBIO_TALLE', 'CAMBIO_PRENDA', 'RESERVA_SENIA_REGISTRADA', 'RESERVA_ENTREGADA'].includes(
+                      contextoTicketSeleccionado.logCercano.accion
+                    ) && (
+                      <div className="p-3 rounded-lg bg-sky-500/10 border border-sky-500/30 text-xs space-y-1">
+                        <p className="font-black uppercase text-[10px] text-sky-400">
+                          Detalle de {contextoTicketSeleccionado.logCercano.accion.replace(/_/g, ' ')}
+                        </p>
+                        <p className="text-slate-200 leading-relaxed">
+                          {contextoTicketSeleccionado.logCercano.detalle}
+                        </p>
+                      </div>
+                    )}
+
+                  {contextoTicketSeleccionado?.reservaCercana && (
+                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs space-y-1.5">
+                      <p className="font-black uppercase text-[10px] text-amber-400">
+                        Detalle de Reserva / Seña
+                      </p>
+                      <p className="text-slate-200 font-semibold">
+                        Cliente: {contextoTicketSeleccionado.reservaCercana.clientes?.nombre || 'Cliente Mostrador'}
+                        {contextoTicketSeleccionado.reservaCercana.clientes?.telefono_whatsapp
+                          ? ` (${contextoTicketSeleccionado.reservaCercana.clientes.telefono_whatsapp})`
+                          : ''}
+                      </p>
+                      {(contextoTicketSeleccionado.reservaCercana.reservas_detalle || []).map(
+                        (rd: any, rIdx: number) => (
+                          <p key={rIdx} className="text-slate-300">
+                            • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                            {rd.variantes?.talles_catalogo?.etiqueta || ''})
+                          </p>
+                        )
+                      )}
+                      <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
+                        Total: ${Number(contextoTicketSeleccionado.reservaCercana.total_reserva || 0).toLocaleString()} · Seña: $
+                        {Number(contextoTicketSeleccionado.reservaCercana.monto_senia || 0).toLocaleString()} · Saldo pendiente: $
+                        {Number(contextoTicketSeleccionado.reservaCercana.saldo_pendiente || 0).toLocaleString()}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5 text-xs">
                     <p className="font-bold uppercase text-[10px] text-slate-500">Prendas:</p>
-                    {ticketDetalleVendedor.ventas_detalle?.map((d: any) => (
-                      <div key={d.id} className="flex justify-between text-slate-300">
-                        <span>{d.variantes?.productos?.nombre} ({d.variantes?.color} · Talle {d.variantes?.talles_catalogo?.etiqueta}) ×{d.cantidad}</span>
-                        <span className="font-mono">${Number(d.subtotal_linea).toLocaleString()}</span>
-                      </div>
-                    ))}
+                    {ticketDetalleVendedor.ventas_detalle && ticketDetalleVendedor.ventas_detalle.length > 0 ? (
+                      ticketDetalleVendedor.ventas_detalle.map((d: any) => (
+                        <div key={d.id} className="flex justify-between text-slate-300">
+                          <span>
+                            {d.variantes?.productos?.nombre} ({d.variantes?.color} · Talle{' '}
+                            {d.variantes?.talles_catalogo?.etiqueta}) ×{d.cantidad}
+                          </span>
+                          <span className="font-mono">${Number(d.subtotal_linea).toLocaleString()}</span>
+                        </div>
+                      ))
+                    ) : contextoTicketSeleccionado?.reservaCercana?.reservas_detalle?.length ? (
+                      contextoTicketSeleccionado.reservaCercana.reservas_detalle.map((rd: any, idx: number) => (
+                        <div key={idx} className="flex justify-between text-slate-300">
+                          <span>
+                            {rd.variantes?.productos?.nombre} ({rd.variantes?.color} · Talle{' '}
+                            {rd.variantes?.talles_catalogo?.etiqueta}) ×{rd.cantidad}
+                          </span>
+                          <span className="font-mono">
+                            ${Number(ticketDetalleVendedor.total_final).toLocaleString()}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-slate-500 italic">Sin ítems adicionales en detalle.</p>
+                    )}
                   </div>
 
                   <div className="pt-2 border-t border-slate-800 flex justify-between items-center text-xs">

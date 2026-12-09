@@ -3,27 +3,27 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { registrarAuditoria } from '../lib/auditoria';
 import type { Sucursal, IntegracionEcommerce } from '../types/database';
-import { 
-  BarChart3, 
-  DollarSign, 
-  ShoppingBag, 
-  TrendingUp, 
-  Clock, 
-  Layers, 
-  ArrowUpRight, 
-  ShieldCheck, 
-  CalendarDays, 
-  Percent, 
-  Receipt, 
-  Eye, 
-  Edit2, 
+import {
+  BarChart3,
+  DollarSign,
+  ShoppingBag,
+  TrendingUp,
+  Clock,
+  Layers,
+  ArrowUpRight,
+  ShieldCheck,
+  CalendarDays,
+  Percent,
+  Receipt,
+  Eye,
+  Edit2,
   Trash2,
-  Check, 
-  X, 
-  ExternalLink, 
-  ArrowLeftRight, 
-  Search, 
-  Calendar, 
+  Check,
+  X,
+  ExternalLink,
+  ArrowLeftRight,
+  Search,
+  Calendar,
   WalletCards,
   Ban,
   KeyRound,
@@ -85,8 +85,9 @@ export const AdminView = () => {
 
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<string>('todas');
-  
+
   const [ventas, setVentas] = useState<any[]>([]);
+  const [reservasAdmin, setReservasAdmin] = useState<any[]>([]);
   const [detallesVenta, setDetallesVenta] = useState<any[]>([]);
   const [productosConStock, setProductosConStock] = useState<any[]>([]);
   const [usuarios, setUsuarios] = useState<any[]>([]);
@@ -147,7 +148,6 @@ export const AdminView = () => {
     cargarDatosAdmin();
   }, [filtroSucursal, empresa?.id]);
 
-  // Detecta regreso automático desde la autorización OAuth de Tiendanube (?code=...)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const codeTn = params.get('code');
@@ -204,7 +204,6 @@ export const AdminView = () => {
         }
       }
 
-      // Cargar proveedores y liquidaciones de concesión
       const [resProvs, resLiqs] = await Promise.all([
         supabase
           .from('proveedores')
@@ -221,7 +220,6 @@ export const AdminView = () => {
       if (resProvs.data) setProveedores(resProvs.data as ProveedorItem[]);
       if (resLiqs.data) setLiquidaciones(resLiqs.data);
 
-      // Cargar o inicializar fila de integraciones_ecommerce
       let { data: integData } = await supabase
         .from('integraciones_ecommerce')
         .select('*')
@@ -243,9 +241,35 @@ export const AdminView = () => {
         .select('*')
         .eq('empresa_id', empresaIdEfectivo)
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(100);
 
       if (logsData) setLogsAuditoria(logsData);
+
+      let queryReservas = supabase
+        .from('reservas')
+        .select(`
+          *,
+          clientes (nombre, telefono_whatsapp),
+          reservas_detalle (
+            cantidad,
+            precio_unitario,
+            variantes (
+              color,
+              talles_catalogo (etiqueta),
+              productos (nombre)
+            )
+          )
+        `)
+        .eq('empresa_id', empresaIdEfectivo)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      if (filtroSucursal !== 'todas') {
+        queryReservas = queryReservas.eq('sucursal_id', filtroSucursal);
+      }
+
+      const { data: resData } = await queryReservas;
+      if (resData) setReservasAdmin(resData);
     }
 
     let querySucs = supabase.from('sucursales').select('*').order('nombre');
@@ -410,6 +434,25 @@ export const AdminView = () => {
     if (turnosData) setTurnosCaja(turnosData);
   };
 
+  const obtenerContextoAuditoriaTicket = (ticket: any) => {
+    const tMs = new Date(ticket.created_at).getTime();
+
+    const logCercano = logsAuditoria.find((l: any) => {
+      const lMs = new Date(l.created_at).getTime();
+      return Math.abs(lMs - tMs) <= 2 * 60 * 1000;
+    });
+
+    const reservaCercana = reservasAdmin.find((r: any) => {
+      const rMs = new Date(r.created_at).getTime();
+      const coincideMonto =
+        Math.abs(Number(r.monto_senia || 0) - Number(ticket.total_final || 0)) < 1 ||
+        Math.abs(Number(r.saldo_pendiente || 0) - Number(ticket.total_final || 0)) < 1;
+      return Math.abs(rMs - tMs) <= 2 * 60 * 1000 || coincideMonto;
+    });
+
+    return { logCercano, reservaCercana };
+  };
+
   const handleCrearProveedor = async (e: React.FormEvent) => {
     e.preventDefault();
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
@@ -500,7 +543,6 @@ export const AdminView = () => {
     await cargarDatosAdmin();
   };
 
-  // Cálculo de ventas y saldos pendientes por concesionante
   const resumenConcesiones = proveedores
     .filter((p) => p.es_concesion)
     .map((prov) => {
@@ -942,7 +984,7 @@ export const AdminView = () => {
 
   const ventasFiltradasHistorial = ventas.filter((v) => {
     const d = new Date(v.created_at);
-    
+
     if (filtroFechaHistorial) {
       const fechaLocalVenta = getFechaLocalYYYYMMDD(d);
       if (fechaLocalVenta !== filtroFechaHistorial) return false;
@@ -966,6 +1008,10 @@ export const AdminView = () => {
 
     return true;
   });
+
+  const contextoTicketAudit = ventaSeleccionada
+    ? obtenerContextoAuditoriaTicket(ventaSeleccionada)
+    : null;
 
   return (
     <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -1123,7 +1169,6 @@ export const AdminView = () => {
           </div>
         </form>
 
-        {/* Listado de Proveedores con edición en el mismo renglón */}
         <div className="overflow-x-auto border border-slate-800 rounded-xl">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
@@ -1276,7 +1321,6 @@ export const AdminView = () => {
           </table>
         </div>
 
-        {/* Liquidaciones Pendientes por Concesionante */}
         {resumenConcesiones.length > 0 && (
           <div className="space-y-2 pt-2">
             <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
@@ -1401,7 +1445,7 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Integraciones E-Commerce: Tiendanube (Turbo IA + Élite) y API Web Propia (Élite) */}
+      {/* Integraciones E-Commerce */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
           <div>
@@ -1616,16 +1660,16 @@ export const AdminView = () => {
                         ${Number(t.monto_inicial_efectivo).toLocaleString()}
                       </td>
                       <td className="px-3 py-3 font-mono text-slate-400">
-                        {t.fecha_cierre 
-                          ? `${new Date(t.fecha_cierre).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} hs` 
+                        {t.fecha_cierre
+                          ? `${new Date(t.fecha_cierre).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} hs`
                           : '-'}
                       </td>
                       <td className="px-3 py-3 font-semibold text-slate-300">
                         {cerro}
                       </td>
                       <td className="px-3 py-3 text-right font-mono font-bold text-slate-200">
-                        {t.monto_cierre_declarado !== null && t.monto_cierre_declarado !== undefined 
-                          ? `$${Number(t.monto_cierre_declarado).toLocaleString()}` 
+                        {t.monto_cierre_declarado !== null && t.monto_cierre_declarado !== undefined
+                          ? `$${Number(t.monto_cierre_declarado).toLocaleString()}`
                           : '-'}
                       </td>
                       <td className="px-3 py-3 text-right font-mono font-bold">
@@ -1664,9 +1708,9 @@ export const AdminView = () => {
               Historial de Ventas Detallado (Auditoría)
             </h2>
             <p className="text-xs text-slate-400">
-              {mesFiltroActivo !== null 
+              {mesFiltroActivo !== null
                 ? `Mostrando ventas de ${MESES[mesFiltroActivo]} ${anioSeleccionado}`
-                : filtroFechaHistorial 
+                : filtroFechaHistorial
                   ? `Filtrando tickets del ${filtroFechaHistorial.split('-').reverse().join('/')}`
                   : 'Registro cronológico con vendedor responsable, método de pago y prendas vendidas.'}
             </p>
@@ -1953,8 +1997,8 @@ export const AdminView = () => {
                 const esMesSeleccionado = mesFiltroActivo === idx;
 
                 return (
-                  <tr 
-                    key={nombreMes} 
+                  <tr
+                    key={nombreMes}
                     onClick={() => {
                       setMesFiltroActivo(idx);
                       setFiltroFechaHistorial('');
@@ -2312,7 +2356,7 @@ export const AdminView = () => {
                         <td className="px-3 py-2.5 text-sky-400 font-bold">
                           {v.talles_catalogo?.tipo_curva === 'unico' ? 'Único' : `Talle ${v.talles_catalogo?.etiqueta}`}
                         </td>
-                        
+
                         {sucursales.map((s) => {
                           const stockLocal = v.stock_sucursal?.find((st: any) => st.sucursal_id === s.id)?.cantidad || 0;
                           totalPrendaMarca += stockLocal;
@@ -2431,22 +2475,79 @@ export const AdminView = () => {
               </div>
             </div>
 
+            {contextoTicketAudit?.logCercano &&
+              ['CAMBIO_TALLE', 'CAMBIO_PRENDA', 'RESERVA_SENIA_REGISTRADA', 'RESERVA_ENTREGADA'].includes(
+                contextoTicketAudit.logCercano.accion
+              ) && (
+                <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs space-y-1">
+                  <p className="font-black uppercase text-[10px] text-sky-400">
+                    Trazabilidad de {contextoTicketAudit.logCercano.accion.replace(/_/g, ' ')}
+                  </p>
+                  <p className="text-slate-200 leading-relaxed">
+                    {contextoTicketAudit.logCercano.detalle}
+                  </p>
+                </div>
+              )}
+
+            {contextoTicketAudit?.reservaCercana && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1.5">
+                <p className="font-black uppercase text-[10px] text-amber-400">
+                  Detalle de Reserva / Seña
+                </p>
+                <p className="text-slate-200 font-semibold">
+                  Cliente: {contextoTicketAudit.reservaCercana.clientes?.nombre || 'Cliente Mostrador'}
+                  {contextoTicketAudit.reservaCercana.clientes?.telefono_whatsapp
+                    ? ` (${contextoTicketAudit.reservaCercana.clientes.telefono_whatsapp})`
+                    : ''}
+                </p>
+                {(contextoTicketAudit.reservaCercana.reservas_detalle || []).map((rd: any, rIdx: number) => (
+                  <p key={rIdx} className="text-slate-300">
+                    • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                    {rd.variantes?.talles_catalogo?.etiqueta || ''})
+                  </p>
+                ))}
+                <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
+                  Total: ${Number(contextoTicketAudit.reservaCercana.total_reserva || 0).toLocaleString()} · Seña: $
+                  {Number(contextoTicketAudit.reservaCercana.monto_senia || 0).toLocaleString()} · Saldo pendiente: $
+                  {Number(contextoTicketAudit.reservaCercana.saldo_pendiente || 0).toLocaleString()}
+                </p>
+              </div>
+            )}
+
             <div className="space-y-2">
               <h4 className="text-xs uppercase font-bold text-slate-400">Prendas en el Ticket</h4>
               <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950/60 p-2 max-h-48 overflow-y-auto">
-                {ventaSeleccionada.ventas_detalle?.map((d: any) => (
-                  <div key={d.id} className="py-2 px-2 flex justify-between items-center text-xs">
-                    <div>
-                      <p className="font-bold text-white">{d.variantes?.productos?.nombre}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {d.variantes?.color} · Talle {d.variantes?.talles_catalogo?.etiqueta} (×{d.cantidad})
-                      </p>
+                {ventaSeleccionada.ventas_detalle && ventaSeleccionada.ventas_detalle.length > 0 ? (
+                  ventaSeleccionada.ventas_detalle.map((d: any) => (
+                    <div key={d.id} className="py-2 px-2 flex justify-between items-center text-xs">
+                      <div>
+                        <p className="font-bold text-white">{d.variantes?.productos?.nombre}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {d.variantes?.color} · Talle {d.variantes?.talles_catalogo?.etiqueta} (×{d.cantidad})
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-slate-200">
+                        ${Number(d.subtotal_linea).toLocaleString()}
+                      </span>
                     </div>
-                    <span className="font-mono font-bold text-slate-200">
-                      ${Number(d.subtotal_linea).toLocaleString()}
-                    </span>
-                  </div>
-                ))}
+                  ))
+                ) : contextoTicketAudit?.reservaCercana?.reservas_detalle?.length ? (
+                  contextoTicketAudit.reservaCercana.reservas_detalle.map((rd: any, idx: number) => (
+                    <div key={idx} className="py-2 px-2 flex justify-between items-center text-xs">
+                      <div>
+                        <p className="font-bold text-white">{rd.variantes?.productos?.nombre || 'Prenda Reservada'}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {rd.variantes?.color || ''} · Talle {rd.variantes?.talles_catalogo?.etiqueta || ''} (×{rd.cantidad})
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-slate-200">
+                        ${Number(ventaSeleccionada.total_final).toLocaleString()}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="py-3 text-center text-xs text-slate-500">Sin ítems adicionales en el ticket.</p>
+                )}
               </div>
             </div>
 

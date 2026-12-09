@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { 
-  BookmarkCheck, 
-  Plus, 
-  CheckCircle2, 
+import { registrarAuditoria } from '../lib/auditoria';
+import {
+  BookmarkCheck,
+  Plus,
+  CheckCircle2,
   XCircle,
   Search,
   Package
@@ -36,6 +37,7 @@ export const ReservasView = () => {
   const [telefonoCliente, setTelefonoCliente] = useState('');
   const [nombreCliente, setNombreCliente] = useState('');
   const [diasLimite, setDiasLimite] = useState('7');
+  const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
     if (sucursalActiva) {
@@ -140,6 +142,7 @@ export const ReservasView = () => {
       return;
     }
 
+    setGuardando(true);
     try {
       const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
 
@@ -162,9 +165,9 @@ export const ReservasView = () => {
       }
 
       const fechaLimiteDate = new Date();
-      fechaLimiteDate.setDate(fechaLimiteDate.getDate() + parseInt(diasLimite));
+      fechaLimiteDate.setDate(fechaLimiteDate.getDate() + parseInt(diasLimite || '7', 10));
 
-      const vendedorIdEfectivo = perfil?.id || '00000000-0000-0000-0000-000000000000';
+      const vendedorIdEfectivo = perfil?.id || null;
 
       const { data: reservaData, error: rError } = await supabase
         .from('reservas')
@@ -201,16 +204,57 @@ export const ReservasView = () => {
         .eq('variante_id', prendaSeleccionada.id)
         .eq('sucursal_id', sucursalActiva.id);
 
+      // Registrar movimiento en ventas/ventas_detalle del turno para trazabilidad completa
+      const { data: ventaSenia } = await supabase
+        .from('ventas')
+        .insert({
+          empresa_id: empresaIdEfectivo || null,
+          sucursal_id: sucursalActiva.id,
+          caja_turno_id: cajaActiva.id,
+          vendedor_id: vendedorIdEfectivo,
+          cliente_id: clienteId,
+          subtotal: seniaNum,
+          total_final: seniaNum,
+          metodo_pago: metodoPago,
+          estado: 'completada'
+        })
+        .select('id')
+        .single();
+
+      if (ventaSenia?.id) {
+        await supabase.from('ventas_detalle').insert({
+          venta_id: ventaSenia.id,
+          variante_id: prendaSeleccionada.id,
+          cantidad: cantNum,
+          precio_unitario_cobrado: seniaNum,
+          costo_unitario_historico: 0,
+          subtotal_linea: seniaNum
+        });
+      }
+
+      if (empresaIdEfectivo) {
+        await registrarAuditoria({
+          empresaId: empresaIdEfectivo,
+          sucursalId: sucursalActiva.id,
+          usuarioId: vendedorIdEfectivo || undefined,
+          usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+          accion: 'RESERVA_SENIA_REGISTRADA',
+          detalle: `Reserva/Seña por ${cantNum}x ${prendaSeleccionada.productoNombre} (${prendaSeleccionada.color} · Talle ${prendaSeleccionada.talle}) · Cliente: ${nombreCliente.trim() || 'Cliente Mostrador'} · Seña: $${seniaNum.toLocaleString('es-AR')} (${metodoPago}) · Total: $${totalEstimado.toLocaleString('es-AR')} · Saldo: $${saldoPendiente.toLocaleString('es-AR')}.`
+        });
+      }
+
       alert('¡Seña registrada y prenda congelada en stock!');
       setMostrarModalNueva(false);
       setMontoSenia('');
       setTelefonoCliente('');
       setNombreCliente('');
       setBusquedaPrenda('');
-      cargarReservas();
-      cargarVariantes();
+      await cargarReservas();
+      await cargarVariantes();
     } catch (err: any) {
       alert('Error registrando reserva: ' + err.message);
+    } finally {
+      setGuardando(false);
     }
   };
 
@@ -221,33 +265,70 @@ export const ReservasView = () => {
     }
 
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
-    const vendedorIdEfectivo = perfil?.id || '00000000-0000-0000-0000-000000000000';
+    const vendedorIdEfectivo = perfil?.id || null;
 
-    await supabase.from('ventas').insert({
-      empresa_id: empresaIdEfectivo,
-      sucursal_id: sucursalActiva?.id,
-      caja_turno_id: cajaActiva.id,
-      vendedor_id: vendedorIdEfectivo,
-      cliente_id: reserva.cliente_id,
-      subtotal: reserva.saldo_pendiente,
-      total_final: reserva.saldo_pendiente,
-      metodo_pago: 'efectivo',
-      estado: 'completada'
-    });
+    const { data: ventaEntrega } = await supabase
+      .from('ventas')
+      .insert({
+        empresa_id: empresaIdEfectivo,
+        sucursal_id: sucursalActiva?.id,
+        caja_turno_id: cajaActiva.id,
+        vendedor_id: vendedorIdEfectivo,
+        cliente_id: reserva.cliente_id,
+        subtotal: reserva.saldo_pendiente,
+        total_final: reserva.saldo_pendiente,
+        metodo_pago: 'efectivo',
+        estado: 'completada'
+      })
+      .select('id')
+      .single();
+
+    if (ventaEntrega?.id && Array.isArray(reserva.reservas_detalle)) {
+      for (const d of reserva.reservas_detalle) {
+        if (d.variante_id) {
+          await supabase.from('ventas_detalle').insert({
+            venta_id: ventaEntrega.id,
+            variante_id: d.variante_id,
+            cantidad: d.cantidad,
+            precio_unitario_cobrado: Number(reserva.saldo_pendiente || 0) / Math.max(1, Number(d.cantidad || 1)),
+            costo_unitario_historico: 0,
+            subtotal_linea: Number(reserva.saldo_pendiente || 0)
+          });
+        }
+      }
+    }
 
     await supabase
       .from('reservas')
       .update({ estado: 'completada', saldo_pendiente: 0 })
       .eq('id', reserva.id);
 
+    if (empresaIdEfectivo && sucursalActiva?.id) {
+      const prendasTexto = (reserva.reservas_detalle || [])
+        .map(
+          (d: any) =>
+            `${d.cantidad}x ${d.variantes?.productos?.nombre || 'Prenda'} (${d.variantes?.color || ''} · Talle ${d.variantes?.talles_catalogo?.etiqueta || ''})`
+        )
+        .join(', ');
+
+      await registrarAuditoria({
+        empresaId: empresaIdEfectivo,
+        sucursalId: sucursalActiva.id,
+        usuarioId: vendedorIdEfectivo || undefined,
+        usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+        accion: 'RESERVA_ENTREGADA',
+        detalle: `Entrega de reserva para ${reserva.clientes?.nombre || 'Cliente Mostrador'} · Prendas: ${prendasTexto || 'Detalle en reserva'} · Saldo cobrado: $${Number(reserva.saldo_pendiente || 0).toLocaleString('es-AR')}.`
+      });
+    }
+
     alert('¡Reserva completada, saldo ingresado a caja y entrega finalizada!');
-    cargarReservas();
+    await cargarReservas();
   };
 
   const handleCancelarReserva = async (reserva: any) => {
     if (!confirm('¿Deseas cancelar esta reserva? La prenda volverá al stock disponible.')) return;
 
-    for (const d of reserva.reservas_detalle) {
+    for (const d of reserva.reservas_detalle || []) {
       const { data: stockData } = await supabase
         .from('stock_sucursal')
         .select('cantidad')
@@ -269,8 +350,8 @@ export const ReservasView = () => {
       .eq('id', reserva.id);
 
     alert('Reserva cancelada y stock liberado nuevamente a perchero.');
-    cargarReservas();
-    cargarVariantes();
+    await cargarReservas();
+    await cargarVariantes();
   };
 
   return (
@@ -282,7 +363,8 @@ export const ReservasView = () => {
             Señas, Reservas & Apartados
           </h1>
           <p className="text-sm text-slate-400">
-            Prendas congeladas en stock por adelanto de dinero para <span className="text-sky-400 font-semibold">{sucursalActiva?.nombre}</span>.
+            Prendas congeladas en stock por adelanto de dinero para{' '}
+            <span className="text-sky-400 font-semibold">{sucursalActiva?.nombre}</span>.
           </p>
         </div>
 
@@ -339,7 +421,8 @@ export const ReservasView = () => {
                   <div className="mt-3 bg-slate-950 p-3 rounded-lg border border-slate-800/80 space-y-1 text-xs">
                     {r.reservas_detalle?.map((d: any, idx: number) => (
                       <p key={idx} className="text-slate-300 font-medium">
-                        {d.cantidad}x {d.variantes?.productos?.nombre} ({d.variantes?.color} • Talle {d.variantes?.talles_catalogo?.etiqueta})
+                        {d.cantidad}x {d.variantes?.productos?.nombre} ({d.variantes?.color} • Talle{' '}
+                        {d.variantes?.talles_catalogo?.etiqueta})
                       </p>
                     ))}
                     <div className="pt-2 border-t border-slate-800 text-slate-400 space-y-0.5">
@@ -390,7 +473,6 @@ export const ReservasView = () => {
             </h3>
 
             <form onSubmit={handleCrearReserva} className="space-y-3">
-              {/* Buscador de Prenda con filtro de stock > 0 */}
               <div className="relative">
                 <label className="block text-xs uppercase font-bold text-slate-400 mb-1">
                   Prenda a Congelar (Solo disponibles en local)
@@ -414,7 +496,8 @@ export const ReservasView = () => {
                 {prendaSeleccionada && (
                   <div className="mt-1.5 p-2 bg-sky-500/10 border border-sky-500/30 rounded-lg flex items-center justify-between text-xs">
                     <span className="font-semibold text-white">
-                      {prendaSeleccionada.productoNombre} ({prendaSeleccionada.color} • Talle {prendaSeleccionada.talle})
+                      {prendaSeleccionada.productoNombre} ({prendaSeleccionada.color} • Talle{' '}
+                      {prendaSeleccionada.talle})
                     </span>
                     <span className="font-mono text-emerald-400 font-bold">
                       ${prendaSeleccionada.precioVenta.toLocaleString()} • [{prendaSeleccionada.stockActual} disp.]
@@ -424,9 +507,9 @@ export const ReservasView = () => {
 
                 {mostrarDropdownPrendas && (
                   <>
-                    <div 
-                      className="fixed inset-0 z-10" 
-                      onClick={() => setMostrarDropdownPrendas(false)} 
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setMostrarDropdownPrendas(false)}
                     />
                     <div className="absolute left-0 right-0 mt-1 bg-slate-950 border border-slate-800 rounded-xl shadow-xl z-20 max-h-56 overflow-y-auto divide-y divide-slate-800/60">
                       {variantesFiltradas.length === 0 ? (
@@ -559,10 +642,10 @@ export const ReservasView = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={!prendaSeleccionada}
+                  disabled={!prendaSeleccionada || guardando}
                   className="px-5 py-2 bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold rounded-lg text-xs cursor-pointer"
                 >
-                  Congelar Stock & Registrar
+                  {guardando ? 'Registrando...' : 'Congelar Stock & Registrar'}
                 </button>
               </div>
             </form>
