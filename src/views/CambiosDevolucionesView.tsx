@@ -163,7 +163,6 @@ export const CambiosDevolucionesView = () => {
             );
 
           const montoCobrado = diferenciaMonto > 0 ? diferenciaMonto : 0;
-          const metodoRegistro = diferenciaMonto > 0 ? metodoPagoDiferencia : 'cambio';
           const tipoEtiqueta = motivo === 'cambio_talle' ? 'Cambio de talle' : 'Cambio por prenda';
 
           const { data: ventaCambio, error: ventaErr } = await supabase
@@ -175,7 +174,7 @@ export const CambiosDevolucionesView = () => {
               vendedor_id: usuarioIdEfectivo,
               subtotal: montoCobrado,
               total_final: montoCobrado,
-              metodo_pago: metodoRegistro,
+              metodo_pago: metodoPagoDiferencia,
               estado: 'completada'
             })
             .select('id')
