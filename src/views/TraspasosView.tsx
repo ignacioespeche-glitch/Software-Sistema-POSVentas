@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import type { Sucursal } from '../types/database';
-import { 
-  ArrowLeftRight, 
-  Send, 
-  CheckCircle2, 
+import {
+  ArrowLeftRight,
+  Send,
+  CheckCircle2,
   AlertCircle,
   PackageCheck,
   Inbox,
@@ -22,43 +22,78 @@ interface PrendaVariante {
 }
 
 export const TraspasosView = () => {
-  const { perfil, sucursalActiva } = useAuth();
+  const { perfil, empresa, sucursalActiva } = useAuth();
 
   const [pestañaActiva, setPestañaActiva] = useState<'recibir' | 'emitir' | 'historial'>('recibir');
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [sucursalDestinoId, setSucursalDestinoId] = useState('');
-  
+
   const [variantes, setVariantes] = useState<PrendaVariante[]>([]);
   const [varianteId, setVarianteId] = useState('');
   const [cantidad, setCantidad] = useState('1');
   const [observaciones, setObservaciones] = useState('Rotacion de Stock');
+  const [enviando, setEnviando] = useState(false);
 
   const [traspasos, setTraspasos] = useState<any[]>([]);
   const [usuariosMap, setUsuariosMap] = useState<{ [id: string]: string }>({});
   const [mensajeEstado, setMensajeEstado] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
 
+  const resolverEmpresaId = async (): Promise<string | null> => {
+    const directo =
+      empresa?.id || perfil?.empresa_id || (sucursalActiva as any)?.empresa_id || null;
+    if (directo) return directo;
+
+    if (sucursalActiva?.id) {
+      const { data } = await supabase
+        .from('sucursales')
+        .select('empresa_id')
+        .eq('id', sucursalActiva.id)
+        .maybeSingle();
+      if (data?.empresa_id) return data.empresa_id;
+    }
+
+    return null;
+  };
+
   useEffect(() => {
     cargarSucursalesYUsuarios();
-  }, []);
+  }, [empresa?.id, perfil?.empresa_id, sucursalActiva?.id]);
 
   useEffect(() => {
     if (sucursalActiva) {
       cargarVariantesOrigen();
       cargarHistorialTraspasos();
     }
-  }, [sucursalActiva]);
+  }, [sucursalActiva, empresa?.id, perfil?.empresa_id]);
 
   const cargarSucursalesYUsuarios = async () => {
-    const { data: sucs } = await supabase.from('sucursales').select('*').order('nombre');
+    const empresaIdEfectivo = await resolverEmpresaId();
+
+    let querySucs = supabase.from('sucursales').select('*').order('nombre');
+    if (empresaIdEfectivo) {
+      querySucs = querySucs.eq('empresa_id', empresaIdEfectivo);
+    }
+
+    const { data: sucs } = await querySucs;
     if (sucs) {
-      setSucursales(sucs as Sucursal[]);
-      const destinos = sucs.filter((s: any) => s.id !== sucursalActiva?.id);
+      const listaSucs = sucs as Sucursal[];
+      setSucursales(listaSucs);
+      const destinos = listaSucs.filter((s: any) => s.id !== sucursalActiva?.id);
       if (destinos.length > 0) {
-        setSucursalDestinoId(destinos[0].id);
+        setSucursalDestinoId((prev) =>
+          destinos.some((d) => d.id === prev) ? prev : destinos[0].id
+        );
+      } else {
+        setSucursalDestinoId('');
       }
     }
 
-    const { data: users } = await supabase.from('perfiles').select('id, nombre, apellido');
+    let queryUsers = supabase.from('perfiles').select('id, nombre, apellido');
+    if (empresaIdEfectivo) {
+      queryUsers = queryUsers.eq('empresa_id', empresaIdEfectivo);
+    }
+
+    const { data: users } = await queryUsers;
     if (users) {
       const mapa: { [id: string]: string } = {};
       users.forEach((u: any) => {
@@ -70,6 +105,7 @@ export const TraspasosView = () => {
 
   const cargarVariantesOrigen = async () => {
     if (!sucursalActiva) return;
+    const empresaIdEfectivo = await resolverEmpresaId();
 
     const { data } = await supabase
       .from('variantes')
@@ -77,31 +113,40 @@ export const TraspasosView = () => {
         id,
         color,
         talles_catalogo (etiqueta),
-        productos (nombre),
+        productos!inner (nombre, empresa_id, activo),
         stock_sucursal (cantidad, sucursal_id)
       `)
-      .eq('activo', true);
+      .eq('activo', true)
+      .eq('productos.activo', true);
 
     if (data) {
-      const mapeadas: PrendaVariante[] = data.map((v: any) => ({
+      const filtradasEmpresa = empresaIdEfectivo
+        ? data.filter(
+            (v: any) => !v.productos?.empresa_id || v.productos.empresa_id === empresaIdEfectivo
+          )
+        : data;
+
+      const mapeadas: PrendaVariante[] = filtradasEmpresa.map((v: any) => ({
         id: v.id,
         productoNombre: v.productos?.nombre || 'Prenda',
         color: v.color,
         talle: v.talles_catalogo?.etiqueta || '',
-        stockActual: v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalActiva.id)?.cantidad || 0
+        stockActual:
+          v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalActiva.id)?.cantidad || 0
       }));
 
       setVariantes(mapeadas);
       if (mapeadas.length > 0) {
-        setVarianteId(mapeadas[0].id);
+        setVarianteId((prev) => (mapeadas.some((m) => m.id === prev) ? prev : mapeadas[0].id));
       }
     }
   };
 
   const cargarHistorialTraspasos = async () => {
     if (!sucursalActiva) return;
+    const empresaIdEfectivo = await resolverEmpresaId();
 
-    const { data: traspasosRaw, error } = await supabase
+    let queryTraspasos = supabase
       .from('traspasos')
       .select(`
         *,
@@ -121,6 +166,12 @@ export const TraspasosView = () => {
         )
       `);
 
+    if (empresaIdEfectivo) {
+      queryTraspasos = queryTraspasos.eq('empresa_id', empresaIdEfectivo);
+    }
+
+    const { data: traspasosRaw, error } = await queryTraspasos;
+
     if (error) {
       console.error('Error cargando traspasos:', error);
       return;
@@ -134,7 +185,8 @@ export const TraspasosView = () => {
       });
 
       const filtrados = ordenados.filter(
-        (t: any) => t.sucursal_origen_id === sucursalActiva.id || t.sucursal_destino_id === sucursalActiva.id
+        (t: any) =>
+          t.sucursal_origen_id === sucursalActiva.id || t.sucursal_destino_id === sucursalActiva.id
       );
       setTraspasos(filtrados);
 
@@ -151,26 +203,46 @@ export const TraspasosView = () => {
     e.preventDefault();
     setMensajeEstado(null);
 
-    const destinoFinal = sucursalDestinoId || sucursales.find((s) => s.id !== sucursalActiva?.id)?.id;
+    const sucursalesDestinoActuales = sucursales.filter((s) => s.id !== sucursalActiva?.id);
+    const destinoFinal = sucursalDestinoId || sucursalesDestinoActuales[0]?.id;
 
     if (!sucursalActiva || !destinoFinal || !varianteId) {
-      setMensajeEstado({ tipo: 'error', texto: 'Completá todos los campos para despachar el remito.' });
+      setMensajeEstado({
+        tipo: 'error',
+        texto: 'Completá todos los campos para despachar el remito.'
+      });
+      return;
+    }
+
+    const empresaIdEfectivo = await resolverEmpresaId();
+    if (!empresaIdEfectivo) {
+      setMensajeEstado({
+        tipo: 'error',
+        texto: 'No se pudo identificar la empresa del local activo para registrar el remito.'
+      });
       return;
     }
 
     const prenda = variantes.find((v) => v.id === varianteId);
-    const cantNum = parseInt(cantidad) || 0;
+    const cantNum = parseInt(cantidad, 10) || 0;
 
     if (!prenda || cantNum <= 0) {
-      setMensajeEstado({ tipo: 'error', texto: 'La cantidad a transferir debe ser mayor a 0.' });
+      setMensajeEstado({
+        tipo: 'error',
+        texto: 'La cantidad a transferir debe ser mayor a 0.'
+      });
       return;
     }
 
     if (cantNum > prenda.stockActual) {
-      setMensajeEstado({ tipo: 'error', texto: `Stock insuficiente en ${sucursalActiva.nombre}. Solo tenés ${prenda.stockActual} unidades disponibles.` });
+      setMensajeEstado({
+        tipo: 'error',
+        texto: `Stock insuficiente en ${sucursalActiva.nombre}. Solo tenés ${prenda.stockActual} unidades disponibles.`
+      });
       return;
     }
 
+    setEnviando(true);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const idEmisor = perfil?.id || sessionData?.session?.user?.id || null;
@@ -178,6 +250,7 @@ export const TraspasosView = () => {
       const { data: traspasoData, error: tError } = await supabase
         .from('traspasos')
         .insert({
+          empresa_id: empresaIdEfectivo,
           sucursal_origen_id: sucursalActiva.id,
           sucursal_destino_id: destinoFinal,
           usuario_emisor_id: idEmisor,
@@ -216,13 +289,21 @@ export const TraspasosView = () => {
         usuario_id: idEmisor
       });
 
-      setMensajeEstado({ tipo: 'exito', texto: '¡Remito emitido con éxito! La prenda quedó en tránsito hacia el destino.' });
+      setMensajeEstado({
+        tipo: 'exito',
+        texto: '¡Remito emitido con éxito! La prenda quedó en tránsito hacia el destino.'
+      });
       setCantidad('1');
       await cargarVariantesOrigen();
       await cargarHistorialTraspasos();
       setPestañaActiva('historial');
     } catch (err: any) {
-      setMensajeEstado({ tipo: 'error', texto: err.message || 'Error al emitir el traspaso.' });
+      setMensajeEstado({
+        tipo: 'error',
+        texto: err.message || 'Error al emitir el traspaso.'
+      });
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -232,7 +313,7 @@ export const TraspasosView = () => {
       const { data: sessionData } = await supabase.auth.getSession();
       const idReceptor = perfil?.id || sessionData?.session?.user?.id || null;
 
-      for (const item of traspaso.traspasos_detalle) {
+      for (const item of traspaso.traspasos_detalle || []) {
         const idVar = item.variante_id || item.variantes?.id;
         const cant = Number(item.cantidad_enviada) || 1;
 
@@ -251,9 +332,9 @@ export const TraspasosView = () => {
           nuevoStockDestino = Number(stockExistente.cantidad) + cant;
           await supabase
             .from('stock_sucursal')
-            .update({ 
-              cantidad: nuevoStockDestino, 
-              updated_at: new Date().toISOString() 
+            .update({
+              cantidad: nuevoStockDestino,
+              updated_at: new Date().toISOString()
             })
             .eq('id', stockExistente.id);
         } else {
@@ -289,12 +370,18 @@ export const TraspasosView = () => {
 
       if (updateError) throw updateError;
 
-      setMensajeEstado({ tipo: 'exito', texto: '¡Mercadería recibida e incorporada al perchero del local!' });
+      setMensajeEstado({
+        tipo: 'exito',
+        texto: '¡Mercadería recibida e incorporada al perchero del local!'
+      });
       await cargarVariantesOrigen();
       await cargarHistorialTraspasos();
       setPestañaActiva('historial');
     } catch (err: any) {
-      setMensajeEstado({ tipo: 'error', texto: err.message || 'Error al confirmar recepción.' });
+      setMensajeEstado({
+        tipo: 'error',
+        texto: err.message || 'Error al confirmar recepción.'
+      });
     }
   };
 
@@ -329,9 +416,11 @@ export const TraspasosView = () => {
             <Inbox className="w-4 h-4" />
             <span>Por Recibir</span>
             {traspasosPendientesRecepcion.length > 0 && (
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                pestañaActiva === 'recibir' ? 'bg-slate-950 text-white' : 'bg-amber-500 text-slate-950'
-              }`}>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                  pestañaActiva === 'recibir' ? 'bg-slate-950 text-white' : 'bg-amber-500 text-slate-950'
+                }`}
+              >
                 {traspasosPendientesRecepcion.length}
               </span>
             )}
@@ -422,11 +511,16 @@ export const TraspasosView = () => {
                           Desde: {t.sucursal_origen?.nombre}
                         </h4>
                         <p className="text-[11px] text-slate-400">
-                          {new Date(t.created_at || t.fecha_emision).toLocaleDateString()} a las {new Date(t.created_at || t.fecha_emision).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} hs
+                          {new Date(t.created_at || t.fecha_emision).toLocaleDateString()} a las{' '}
+                          {new Date(t.created_at || t.fecha_emision).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}{' '}
+                          hs
                         </p>
                         <p className="text-[11px] text-sky-400 flex items-center gap-1 font-semibold mt-0.5">
                           <UserCheck className="w-3.5 h-3.5" />
-                          Despachado por: {usuariosMap[t.usuario_emisor_id] || 'Operador Aspen'}
+                          Despachado por: {usuariosMap[t.usuario_emisor_id] || 'Operador'}
                         </p>
                       </div>
 
@@ -440,7 +534,8 @@ export const TraspasosView = () => {
                       {t.traspasos_detalle?.map((d: any) => (
                         <div key={d.id} className="flex justify-between items-center text-slate-200">
                           <span className="font-medium">
-                            {d.variantes?.productos?.nombre} ({d.variantes?.color} • Talle {d.variantes?.talles_catalogo?.etiqueta})
+                            {d.variantes?.productos?.nombre} ({d.variantes?.color} • Talle{' '}
+                            {d.variantes?.talles_catalogo?.etiqueta})
                           </span>
                           <span className="font-black text-sky-400 font-mono text-sm">
                             ×{d.cantidad_enviada}
@@ -489,7 +584,9 @@ export const TraspasosView = () => {
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none"
               >
                 {sucursalesDestinoDisponibles.map((s) => (
-                  <option key={s.id} value={s.id}>{s.nombre}</option>
+                  <option key={s.id} value={s.id}>
+                    {s.nombre}
+                  </option>
                 ))}
               </select>
             </div>
@@ -534,9 +631,10 @@ export const TraspasosView = () => {
 
             <button
               type="submit"
-              className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2.5 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              disabled={enviando || sucursalesDestinoDisponibles.length === 0}
+              className="w-full bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 text-slate-950 font-black py-2.5 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer"
             >
-              Emitir Remito y Despachar
+              {enviando ? 'Emitiendo...' : 'Emitir Remito y Despachar'}
             </button>
           </form>
         </div>
@@ -574,7 +672,11 @@ export const TraspasosView = () => {
                   traspasos.map((t) => (
                     <tr key={t.id} className="hover:bg-slate-800/30">
                       <td className="px-4 py-3 font-mono text-slate-300">
-                        {new Date(t.created_at || t.fecha_emision).toLocaleDateString()} • {new Date(t.created_at || t.fecha_emision).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(t.created_at || t.fecha_emision).toLocaleDateString()} •{' '}
+                        {new Date(t.created_at || t.fecha_emision).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
                       </td>
                       <td className="px-3 py-3">
                         <span className="font-bold text-white">{t.sucursal_origen?.nombre}</span>
@@ -583,23 +685,30 @@ export const TraspasosView = () => {
                       </td>
                       <td className="px-3 py-3 space-y-0.5">
                         <p className="text-slate-300">
-                          <span className="text-slate-500 font-semibold">Envía:</span> {usuariosMap[t.usuario_emisor_id] || 'Operador'}
+                          <span className="text-slate-500 font-semibold">Envía:</span>{' '}
+                          {usuariosMap[t.usuario_emisor_id] || 'Operador'}
                         </p>
                         {t.usuario_receptor_id && (
                           <p className="text-emerald-400">
-                            <span className="text-slate-500 font-semibold">Recibe:</span> {usuariosMap[t.usuario_receptor_id] || 'Operador'}
+                            <span className="text-slate-500 font-semibold">Recibe:</span>{' '}
+                            {usuariosMap[t.usuario_receptor_id] || 'Operador'}
                           </p>
                         )}
                       </td>
                       <td className="px-3 py-3 text-slate-300">
                         {t.traspasos_detalle?.map((d: any) => (
                           <span key={d.id}>
-                            {d.variantes?.productos?.nombre} ({d.variantes?.color} • {d.variantes?.talles_catalogo?.etiqueta})
+                            {d.variantes?.productos?.nombre} ({d.variantes?.color} •{' '}
+                            {d.variantes?.talles_catalogo?.etiqueta})
                           </span>
                         ))}
                       </td>
                       <td className="px-3 py-3 text-center font-black text-slate-100 font-mono">
-                        {t.traspasos_detalle?.reduce((acc: number, d: any) => acc + d.cantidad_enviada, 0)} unid.
+                        {t.traspasos_detalle?.reduce(
+                          (acc: number, d: any) => acc + d.cantidad_enviada,
+                          0
+                        )}{' '}
+                        unid.
                       </td>
                       <td className="px-3 py-3 text-center">
                         <span
