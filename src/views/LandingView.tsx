@@ -46,8 +46,8 @@ const MOSTRAR_DESCUENTO_50: boolean = true;
 const EQUIPO_GEMI = [
   {
     nombre: 'Ignacio',
-    rol: 'Estudiante de Ingenieria en Sistemas · Producto, Tecnología & GEMI AI',
-    bio: 'Estudiante de Ingenieria en Sistemas a cargo del desarrollo de GEMI, el punto de venta y las herramientas de inteligencia artificial. Su trabajo es que el sistema sea simple, rápido y seguro de usar todos los días, evitando complicaciones técnicas tanto para quien maneja el negocio como para quienes atienden en el mostrador.',
+    rol: 'Estudiante de Ingenieria en Sistemas de Informacion · Producto, Tecnología & GEMI AI',
+    bio: 'Estudiante de Ingenieria en Sistemas de Informacion a cargo del desarrollo de GEMI, el punto de venta y las herramientas de inteligencia artificial. Su trabajo es que el sistema sea simple, rápido y seguro de usar todos los días, evitando complicaciones técnicas tanto para quien maneja el negocio como para quienes atienden en el mostrador.',
     iniciales: 'IG'
   },
   {
@@ -58,8 +58,8 @@ const EQUIPO_GEMI = [
   },
   {
     nombre: 'Giuliano',
-    rol: 'Estudiante de Licenciatura en Marketing · Atención, Onboarding & Crecimiento',
-    bio: 'Licenciado en marketing enfocado en acompañar a cada cliente desde el primer día, ordenar la puesta en marcha del equipo y ayudar a que el negocio venda más y crezca con claridad. Está cerca de cada comercio para escuchar dudas, guiar los primeros pasos y acompañar la expansión de nuevas sucursales.',
+    rol: 'Estudiante de Licenciatura en Marketing Internacional · Atención, Onboarding & Crecimiento',
+    bio: 'Estudiante de Licenciatura en Marketing Internacional enfocado en acompañar a cada cliente desde el primer día, ordenar la puesta en marcha del equipo y ayudar a que el negocio venda más y crezca con claridad. Está cerca de cada comercio para escuchar dudas, guiar los primeros pasos y acompañar la expansión de nuevas sucursales.',
     iniciales: 'GI'
   }
 ];

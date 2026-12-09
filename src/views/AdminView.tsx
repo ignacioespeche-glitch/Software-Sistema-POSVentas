@@ -94,7 +94,7 @@ export const AdminView = () => {
   const [turnosCaja, setTurnosCaja] = useState<any[]>([]);
   const [logsAuditoria, setLogsAuditoria] = useState<any[]>([]);
 
-  // Proveedores & Concesiones
+  // Proveedores & Concesiones (edición en el mismo renglón)
   const [proveedores, setProveedores] = useState<ProveedorItem[]>([]);
   const [liquidaciones, setLiquidaciones] = useState<any[]>([]);
   const [provNombre, setProvNombre] = useState('');
@@ -102,8 +102,15 @@ export const AdminView = () => {
   const [provAlias, setProvAlias] = useState('');
   const [provEsConcesion, setProvEsConcesion] = useState(true);
   const [provPorcentaje, setProvPorcentaje] = useState('70');
-  const [editandoProvId, setEditandoProvId] = useState<string | null>(null);
   const [guardandoProv, setGuardandoProv] = useState(false);
+
+  const [filaEditandoId, setFilaEditandoId] = useState<string | null>(null);
+  const [filaNombre, setFilaNombre] = useState('');
+  const [filaWhatsapp, setFilaWhatsapp] = useState('');
+  const [filaAlias, setFilaAlias] = useState('');
+  const [filaEsConcesion, setFilaEsConcesion] = useState(false);
+  const [filaPorcentaje, setFilaPorcentaje] = useState('0');
+  const [guardandoFilaId, setGuardandoFilaId] = useState<string | null>(null);
 
   // Accesos rápidos configurables de la barra superior (máximo 3)
   const [accesosRapidos, setAccesosRapidos] = useState<string[]>(['ventas', 'caja', 'catalogo']);
@@ -403,16 +410,7 @@ export const AdminView = () => {
     if (turnosData) setTurnosCaja(turnosData);
   };
 
-  const resetFormProveedor = () => {
-    setEditandoProvId(null);
-    setProvNombre('');
-    setProvWhatsapp('');
-    setProvAlias('');
-    setProvEsConcesion(true);
-    setProvPorcentaje('70');
-  };
-
-  const handleGuardarProveedor = async (e: React.FormEvent) => {
+  const handleCrearProveedor = async (e: React.FormEvent) => {
     e.preventDefault();
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
     if (!empresaIdEfectivo || !provNombre.trim()) return;
@@ -421,7 +419,7 @@ export const AdminView = () => {
     const limpioPct = provPorcentaje.replace(',', '.').replace(/[^\d.]/g, '');
     const pctNum = provEsConcesion ? Math.min(100, Math.max(0, parseFloat(limpioPct) || 0)) : 0;
 
-    const payload = {
+    const { error } = await supabase.from('proveedores').insert({
       empresa_id: empresaIdEfectivo,
       nombre: provNombre.trim(),
       telefono_whatsapp: provWhatsapp.trim() || null,
@@ -429,31 +427,66 @@ export const AdminView = () => {
       es_concesion: provEsConcesion,
       porcentaje_defecto: pctNum,
       activo: true
-    };
-
-    const { error } = editandoProvId
-      ? await supabase.from('proveedores').update(payload).eq('id', editandoProvId)
-      : await supabase.from('proveedores').insert(payload);
+    });
 
     setGuardandoProv(false);
 
     if (error) {
-      alert('Error guardando proveedor: ' + error.message);
+      alert('Error agregando proveedor: ' + error.message);
       return;
     }
 
-    resetFormProveedor();
+    setProvNombre('');
+    setProvWhatsapp('');
+    setProvAlias('');
+    setProvEsConcesion(true);
+    setProvPorcentaje('70');
     await cargarDatosAdmin();
   };
 
-  const handleEditarProveedor = (prov: ProveedorItem) => {
-    setEditandoProvId(prov.id);
-    setProvNombre(prov.nombre);
-    setProvWhatsapp(prov.telefono_whatsapp || '');
-    setProvAlias(prov.alias_cbu || '');
-    setProvEsConcesion(Boolean(prov.es_concesion));
-    setProvPorcentaje(String(prov.porcentaje_defecto ?? 0));
-    document.getElementById('proveedores-concesiones')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const iniciarEdicionEnFila = (prov: ProveedorItem) => {
+    setFilaEditandoId(prov.id);
+    setFilaNombre(prov.nombre);
+    setFilaWhatsapp(prov.telefono_whatsapp || '');
+    setFilaAlias(prov.alias_cbu || '');
+    setFilaEsConcesion(Boolean(prov.es_concesion));
+    setFilaPorcentaje(String(prov.porcentaje_defecto ?? 0));
+  };
+
+  const cancelarEdicionEnFila = () => {
+    setFilaEditandoId(null);
+  };
+
+  const handleGuardarEdicionEnFila = async (provId: string) => {
+    if (!filaNombre.trim()) {
+      alert('El nombre del proveedor no puede estar vacío.');
+      return;
+    }
+
+    setGuardandoFilaId(provId);
+    const limpioPct = filaPorcentaje.replace(',', '.').replace(/[^\d.]/g, '');
+    const pctNum = filaEsConcesion ? Math.min(100, Math.max(0, parseFloat(limpioPct) || 0)) : 0;
+
+    const { error } = await supabase
+      .from('proveedores')
+      .update({
+        nombre: filaNombre.trim(),
+        telefono_whatsapp: filaWhatsapp.trim() || null,
+        alias_cbu: filaAlias.trim() || null,
+        es_concesion: filaEsConcesion,
+        porcentaje_defecto: pctNum
+      })
+      .eq('id', provId);
+
+    setGuardandoFilaId(null);
+
+    if (error) {
+      alert('Error guardando cambios del proveedor: ' + error.message);
+      return;
+    }
+
+    setFilaEditandoId(null);
+    await cargarDatosAdmin();
   };
 
   const handleEliminarProveedor = async (prov: ProveedorItem) => {
@@ -463,7 +496,7 @@ export const AdminView = () => {
       alert('Error al eliminar proveedor: ' + error.message);
       return;
     }
-    if (editandoProvId === prov.id) resetFormProveedor();
+    if (filaEditandoId === prov.id) setFilaEditandoId(null);
     await cargarDatosAdmin();
   };
 
@@ -1013,13 +1046,13 @@ export const AdminView = () => {
               Proveedores & Productos a Concesión
             </h2>
             <p className="text-xs text-slate-400">
-              Cargá proveedores, escribí el <strong>% a liquidar al concesionante</strong> directamente y separá lo vendido en concesión de la plata propia del local.
+              Cargá proveedores, escribí el <strong>% a liquidar al concesionante</strong> directamente y tocá el lápiz en cada renglón para editarlo ahí mismo.
             </p>
           </div>
         </div>
 
         <form
-          onSubmit={handleGuardarProveedor}
+          onSubmit={handleCrearProveedor}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
         >
           <div className="lg:col-span-2">
@@ -1079,30 +1112,18 @@ export const AdminView = () => {
               A concesión
             </label>
 
-            <div className="flex gap-1.5">
-              <button
-                type="submit"
-                disabled={guardandoProv}
-                className="flex-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {guardandoProv ? '...' : editandoProvId ? 'Guardar' : 'Agregar'}
-              </button>
-              {editandoProvId && (
-                <button
-                  type="button"
-                  onClick={resetFormProveedor}
-                  className="px-2.5 py-2 bg-slate-800 text-slate-300 rounded-lg cursor-pointer"
-                  title="Cancelar edición"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            <button
+              type="submit"
+              disabled={guardandoProv}
+              className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {guardandoProv ? 'Guardando...' : 'Agregar'}
+            </button>
           </div>
         </form>
 
-        {/* Listado de Proveedores */}
+        {/* Listado de Proveedores con edición en el mismo renglón */}
         <div className="overflow-x-auto border border-slate-800 rounded-xl">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
@@ -1122,49 +1143,134 @@ export const AdminView = () => {
                   </td>
                 </tr>
               ) : (
-                proveedores.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-800/30">
-                    <td className="px-4 py-2.5 font-bold text-white">{p.nombre}</td>
-                    <td className="px-3 py-2.5">
-                      {p.es_concesion ? (
-                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[10px] uppercase">
-                          Concesión
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px] uppercase">
-                          Proveedor General
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono font-bold text-sky-400">
-                      {p.es_concesion ? `${p.porcentaje_defecto}%` : '-'}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-400">
-                      {p.telefono_whatsapp || 'Sin tel.'}
-                      {p.alias_cbu ? ` · ${p.alias_cbu}` : ''}
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleEditarProveedor(p)}
-                          className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
-                          title="Editar proveedor"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEliminarProveedor(p)}
-                          className="p-1.5 bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white rounded-lg cursor-pointer"
-                          title="Eliminar proveedor"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                proveedores.map((p) => {
+                  const editandoEstaFila = filaEditandoId === p.id;
+                  return (
+                    <tr key={p.id} className={editandoEstaFila ? 'bg-sky-500/5' : 'hover:bg-slate-800/30'}>
+                      <td className="px-4 py-2.5 font-bold text-white">
+                        {editandoEstaFila ? (
+                          <input
+                            type="text"
+                            value={filaNombre}
+                            onChange={(e) => setFilaNombre(e.target.value)}
+                            className="w-full bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none"
+                            autoFocus
+                          />
+                        ) : (
+                          p.nombre
+                        )}
+                      </td>
+
+                      <td className="px-3 py-2.5">
+                        {editandoEstaFila ? (
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={filaEsConcesion}
+                              onChange={(e) => setFilaEsConcesion(e.target.checked)}
+                            />
+                            Concesión
+                          </label>
+                        ) : p.es_concesion ? (
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[10px] uppercase">
+                            Concesión
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px] uppercase">
+                            Proveedor General
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3 py-2.5 text-center font-mono font-bold text-sky-400">
+                        {editandoEstaFila ? (
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            disabled={!filaEsConcesion}
+                            value={filaPorcentaje}
+                            onChange={(e) => setFilaPorcentaje(e.target.value)}
+                            className="w-20 mx-auto bg-slate-950 border border-sky-500 disabled:opacity-40 rounded-lg px-2 py-1 text-center text-xs text-white font-mono font-bold focus:outline-none"
+                          />
+                        ) : p.es_concesion ? (
+                          `${p.porcentaje_defecto}%`
+                        ) : (
+                          '-'
+                        )}
+                      </td>
+
+                      <td className="px-3 py-2.5 text-slate-400">
+                        {editandoEstaFila ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            <input
+                              type="text"
+                              placeholder="WhatsApp"
+                              value={filaWhatsapp}
+                              onChange={(e) => setFilaWhatsapp(e.target.value)}
+                              className="w-28 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Alias / CBU"
+                              value={filaAlias}
+                              onChange={(e) => setFilaAlias(e.target.value)}
+                              className="w-28 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
+                            />
+                          </div>
+                        ) : (
+                          <>
+                            {p.telefono_whatsapp || 'Sin tel.'}
+                            {p.alias_cbu ? ` · ${p.alias_cbu}` : ''}
+                          </>
+                        )}
+                      </td>
+
+                      <td className="px-3 py-2.5 text-right">
+                        {editandoEstaFila ? (
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={guardandoFilaId === p.id}
+                              onClick={() => handleGuardarEdicionEnFila(p.id)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              title="Guardar cambios en este renglón"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              {guardandoFilaId === p.id ? '...' : 'Guardar'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={cancelarEdicionEnFila}
+                              className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold inline-flex items-center cursor-pointer"
+                              title="Cancelar edición"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => iniciarEdicionEnFila(p)}
+                              className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
+                              title="Editar en este renglón"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEliminarProveedor(p)}
+                              className="p-1.5 bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white rounded-lg cursor-pointer"
+                              title="Eliminar proveedor"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
