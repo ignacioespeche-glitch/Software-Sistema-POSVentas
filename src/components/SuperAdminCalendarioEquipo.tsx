@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { ImportadorAgendaJsonModal } from './ImportadorAgendaJsonModal';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -10,7 +11,8 @@ import {
   Circle,
   Clock,
   MapPin,
-  Users
+  Users,
+  FileJson
 } from 'lucide-react';
 
 export const EMAILS_CALENDARIO_EQUIPO = [
@@ -74,6 +76,7 @@ export const SuperAdminCalendarioEquipo = ({ usuarioEmail }: Props) => {
   const [eventos, setEventos] = useState<EventoEquipo[]>([]);
   const [filtroResponsable, setFiltroResponsable] = useState<string>('todos');
   const [cargando, setCargando] = useState(true);
+  const [modalImportarJsonAbierto, setModalImportarJsonAbierto] = useState(false);
 
   // Formulario de nuevo evento
   const yoMismo = INTEGRANTES.find((i) => i.email === emailNormalizado) || INTEGRANTES[0];
@@ -188,7 +191,7 @@ export const SuperAdminCalendarioEquipo = ({ usuarioEmail }: Props) => {
 
   return (
     <div className="space-y-5">
-      {/* Encabezado y filtro por integrante */}
+      {/* Encabezado, filtro por integrante e importador JSON */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-black text-white flex items-center gap-2">
@@ -230,6 +233,15 @@ export const SuperAdminCalendarioEquipo = ({ usuarioEmail }: Props) => {
               {int.nombre}
             </button>
           ))}
+
+          <button
+            type="button"
+            onClick={() => setModalImportarJsonAbierto(true)}
+            className="ml-1 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <FileJson className="w-3.5 h-3.5 text-sky-400" />
+            Importar JSON
+          </button>
         </div>
       </div>
 
@@ -534,6 +546,12 @@ export const SuperAdminCalendarioEquipo = ({ usuarioEmail }: Props) => {
           </div>
         </div>
       </div>
+
+      <ImportadorAgendaJsonModal
+        isOpen={modalImportarJsonAbierto}
+        onClose={() => setModalImportarJsonAbierto(false)}
+        onImportado={cargarEventos}
+      />
     </div>
   );
 };
