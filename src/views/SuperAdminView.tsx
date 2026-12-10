@@ -6,6 +6,10 @@ import { ConfiguracionArcaCard } from '../components/ConfiguracionArcaCard';
 import { ImportadorCatalogoModal } from '../components/ImportadorCatalogoModal';
 import { SuperAdminCursosModal } from '../components/SuperAdminCursosModal';
 import { SuperAdminConsultasExternas } from '../components/SuperAdminConsultasExternas';
+import {
+  SuperAdminCalendarioEquipo,
+  EMAILS_CALENDARIO_EQUIPO
+} from '../components/SuperAdminCalendarioEquipo';
 import type { Sucursal, Categoria, IntegracionEcommerce } from '../types/database';
 import {
   ShieldCheck,
@@ -42,7 +46,8 @@ import {
   Inbox,
   BarChart3,
   Sliders,
-  Gift
+  Gift,
+  Calendar as CalendarIcon
 } from 'lucide-react';
 
 type PlanTierExt = 'gratis' | 'base' | 'pro' | 'multisucursal';
@@ -268,13 +273,14 @@ const PLANES_LANDING_DEFAULT: PlanEditableLanding[] = [
 
 export const SuperAdminView = () => {
   const { perfil } = useAuth();
+  const [emailSesion, setEmailSesion] = useState<string>('');
   const [empresas, setEmpresas] = useState<EmpresaMetricas[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorAcceso, setErrorAcceso] = useState<string | null>(null);
   const [eliminandoEmpresaId, setEliminandoEmpresaId] = useState<string | null>(null);
 
   const [tabActiva, setTabActiva] = useState<
-    'clientes' | 'prueba' | 'planes' | 'metricas' | 'consultas' | 'anuncios' | 'mejoras'
+    'clientes' | 'prueba' | 'planes' | 'metricas' | 'consultas' | 'anuncios' | 'mejoras' | 'calendario'
   >('clientes');
   const [consultasNuevasCount, setConsultasNuevasCount] = useState(0);
   const [filtro, setFiltro] = useState<'todos' | 'clientes_saas' | 'internas' | 'semaforo_alerta' | 'inactivos_10d'>('todos');
@@ -337,6 +343,15 @@ export const SuperAdminView = () => {
   const [mejoras, setMejoras] = useState<MejoraSaaS[]>([]);
   const [nuevaMejoraTitulo, setNuevaMejoraTitulo] = useState('');
   const [nuevaMejoraLocal, setNuevaMejoraLocal] = useState('General');
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      const correo = (data.user?.email || (perfil as any)?.email || '').toLowerCase().trim();
+      setEmailSesion(correo);
+    });
+  }, [perfil]);
+
+  const puedeVerCalendarioEquipo = EMAILS_CALENDARIO_EQUIPO.includes(emailSesion as any);
 
   const cargarContadorConsultasExternas = async () => {
     const { count } = await supabase
@@ -1233,6 +1248,18 @@ export const SuperAdminView = () => {
             >
               Anuncio Global {interesadosAnuncio.length > 0 ? `(${interesadosAnuncio.length})` : ''}
             </button>
+
+            {puedeVerCalendarioEquipo && (
+              <button
+                onClick={() => setTabActiva('calendario')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                  tabActiva === 'calendario' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <CalendarIcon className="w-3.5 h-3.5" />
+                <span>Calendario Equipo</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -2055,6 +2082,11 @@ export const SuperAdminView = () => {
             )}
           </div>
         </div>
+      )}
+
+      {/* TAB CALENDARIO INTERNO DEL EQUIPO (SOLO 3 CUENTAS AUTORIZADAS) */}
+      {tabActiva === 'calendario' && puedeVerCalendarioEquipo && (
+        <SuperAdminCalendarioEquipo usuarioEmail={emailSesion} />
       )}
 
       {/* MODAL CURSOS & VIDEOS MP4 */}
