@@ -36,7 +36,7 @@ import {
 // =========================================================================
 // CONFIGURACIÓN COMERCIAL, REDES Y EQUIPO (Editá esta sección cuando quieras)
 // =========================================================================
-const WHATSAPP_COMERCIAL: string = ''; // Ej: '5492615551234'
+const WHATSAPP_COMERCIAL: string = '5492615031194'; // 2615031194 con formato internacional AR
 const EMAIL_CONTACTO: string = 'softwaregemi@gmail.com';
 const INSTAGRAM_URL: string = 'https://www.instagram.com/gemisoftware/?utm_source=ig_web_button_share_sheet';
 const MOSTRAR_DESCUENTO_50: boolean = true;
@@ -44,22 +44,22 @@ const MOSTRAR_DESCUENTO_50: boolean = true;
 // Los 3 integrantes detrás de GEMI
 const EQUIPO_GEMI = [
   {
-    nombre: 'Juan',
+    nombre: 'Juan Martin Gimenez',
     rol: 'Comercial y Ventas',
     bio: 'Prospección y captación. Contacto y calificación de leads. Demostraciones, propuestas y cierre. Seguimiento y SOP comercial.',
-    iniciales: 'JU'
+    iniciales: 'JG'
   },
   {
-    nombre: 'Giuli',
+    nombre: 'Giuliano Francesco Micarelli',
     rol: 'Marketing y Comunicación',
     bio: 'Estrategia de comunicación. Contenido para redes y campañas. Creatividades y piezas comerciales. Generación de leads y SOP marketing.',
-    iniciales: 'GI'
+    iniciales: 'GM'
   },
   {
-    nombre: 'Igna',
+    nombre: 'Ignacio Espeche',
     rol: 'Producto y Tecnología',
     bio: 'Desarrollo y corrección. Validación técnica del producto. Simulaciones y onboarding. Implementación y SOP técnico.',
-    iniciales: 'IG'
+    iniciales: 'IE'
   }
 ];
 
@@ -293,7 +293,7 @@ export const LandingView = () => {
   const buildWhatsappUrl = (textoCustom?: string) => {
     const msg =
       textoCustom ||
-      'Hola equipo de GEMI! Quiero aprovechar la promo del 50% OFF y conocer más sobre el sistema y el acompañamiento 1 a 1.';
+      'Hola equipo de GEMI Software! Vengo desde la página web y me gustaría orientarme sobre cómo funciona el sistema y qué plan conviene para mi local.';
     return telefonoLimpio ? `https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(msg)}` : '';
   };
 
@@ -1298,7 +1298,7 @@ export const LandingView = () => {
                 Conocenos
               </h2>
               <p className={`text-xs sm:text-sm ${textMuted}`}>
-                Juan, Giuli e Igna: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
+                Ignacio Espeche, Juan Martin Gimenez y Giuliano Francesco Micarelli: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
 
@@ -1425,7 +1425,7 @@ export const LandingView = () => {
                   Hablemos sobre tu local
                 </h2>
                 <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
-                  Dejanos tu consulta acá y nuestro equipo (Juan, Giuli o Igna) se comunica directo con vos para coordinar una demo o activar el 50% OFF.
+                  Dejanos tu consulta acá y nuestro equipo (Ignacio, Juan Martin o Giuliano) se comunica directo con vos para coordinar una demo o activar el 50% OFF.
                 </p>
               </div>
 
