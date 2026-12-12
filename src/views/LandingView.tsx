@@ -37,30 +37,29 @@ import {
 // CONFIGURACIÓN COMERCIAL, REDES Y EQUIPO (Editá esta sección cuando quieras)
 // =========================================================================
 const WHATSAPP_COMERCIAL: string = ''; // Ej: '5492615551234'
-const EMAIL_CONTACTO: string = 'contacto@gemisoftware.com';
-const INSTAGRAM_URL: string = 'https://instagram.com';
-const FACEBOOK_URL: string = 'https://facebook.com';
+const EMAIL_CONTACTO: string = 'softwaregemi@gmail.com';
+const INSTAGRAM_URL: string = 'https://www.instagram.com/gemisoftware/?utm_source=ig_web_button_share_sheet';
 const MOSTRAR_DESCUENTO_50: boolean = true;
 
 // Los 3 integrantes detrás de GEMI
 const EQUIPO_GEMI = [
   {
-    nombre: 'Ignacio',
-    rol: 'Estudiante de Ingenieria en Sistemas de Informacion · Producto, Tecnología & GEMI AI',
-    bio: 'Estudiante de Ingenieria en Sistemas de Informacion a cargo del desarrollo de GEMI, el punto de venta y las herramientas de inteligencia artificial. Su trabajo es que el sistema sea simple, rápido y seguro de usar todos los días, evitando complicaciones técnicas tanto para quien maneja el negocio como para quienes atienden en el mostrador.',
-    iniciales: 'IG'
+    nombre: 'Juan',
+    rol: 'Comercial y Ventas',
+    bio: 'Prospección y captación. Contacto y calificación de leads. Demostraciones, propuestas y cierre. Seguimiento y SOP comercial.',
+    iniciales: 'JU'
   },
   {
-    nombre: 'Juan Martín',
-    rol: 'Empresario del Rubro Textil · Operaciones, Implementación & Rubros',
-    bio: 'Dueño de marca de indumentaria con experiencia directa en el día a día del local, el manejo de mercadería, talles, turnos y atención al público. Acompaña paso a paso a cada comercio para que el sistema se adapte a la realidad de la calle y no al revés.',
-    iniciales: 'JM'
-  },
-  {
-    nombre: 'Giuliano',
-    rol: 'Estudiante de Licenciatura en Marketing Internacional · Atención, Onboarding & Crecimiento',
-    bio: 'Estudiante de Licenciatura en Marketing Internacional enfocado en acompañar a cada cliente desde el primer día, ordenar la puesta en marcha del equipo y ayudar a que el negocio venda más y crezca con claridad. Está cerca de cada comercio para escuchar dudas, guiar los primeros pasos y acompañar la expansión de nuevas sucursales.',
+    nombre: 'Giuli',
+    rol: 'Marketing y Comunicación',
+    bio: 'Estrategia de comunicación. Contenido para redes y campañas. Creatividades y piezas comerciales. Generación de leads y SOP marketing.',
     iniciales: 'GI'
+  },
+  {
+    nombre: 'Igna',
+    rol: 'Producto y Tecnología',
+    bio: 'Desarrollo y corrección. Validación técnica del producto. Simulaciones y onboarding. Implementación y SOP técnico.',
+    iniciales: 'IG'
   }
 ];
 
@@ -1299,7 +1298,7 @@ export const LandingView = () => {
                 Conocenos
               </h2>
               <p className={`text-xs sm:text-sm ${textMuted}`}>
-                Ignacio, Juan Martín y Giuliano: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
+                Juan, Giuli e Igna: un equipo cercano que construye GEMI desde la operación real del comercio y acompaña a cada local.
               </p>
             </div>
 
@@ -1426,7 +1425,7 @@ export const LandingView = () => {
                   Hablemos sobre tu local
                 </h2>
                 <p className={`text-xs sm:text-sm ${textMuted} leading-relaxed`}>
-                  Dejanos tu consulta acá y nuestro equipo (Ignacio, Juan Martín o Giuliano) se comunica directo con vos para coordinar una demo o activar el 50% OFF.
+                  Dejanos tu consulta acá y nuestro equipo (Juan, Giuli o Igna) se comunica directo con vos para coordinar una demo o activar el 50% OFF.
                 </p>
               </div>
 
@@ -1461,7 +1460,7 @@ export const LandingView = () => {
                   href={INSTAGRAM_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className={`${bgCard} border hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors`}
+                  className={`${bgCard} border hover:border-[#FF4500]/50 rounded-2xl p-4 flex items-center gap-3 transition-colors sm:col-span-2`}
                 >
                   <Share2 className="w-5 h-5 text-pink-500 shrink-0" />
                   <div className="min-w-0">
@@ -1469,21 +1468,6 @@ export const LandingView = () => {
                       Instagram <ExternalLink className={`w-3 h-3 ${textMuted}`} />
                     </p>
                     <p className={`text-[11px] ${textMuted} truncate`}>@gemisoftware</p>
-                  </div>
-                </a>
-
-                <a
-                  href={FACEBOOK_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`${bgCard} border hover:border-sky-500/50 rounded-2xl p-4 flex items-center gap-3 transition-colors`}
-                >
-                  <Globe className="w-5 h-5 text-sky-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className={`font-black ${textTitle} flex items-center gap-1`}>
-                      Facebook <ExternalLink className={`w-3 h-3 ${textMuted}`} />
-                    </p>
-                    <p className={`text-[11px] ${textMuted} truncate`}>GEMI Software</p>
                   </div>
                 </a>
               </div>
