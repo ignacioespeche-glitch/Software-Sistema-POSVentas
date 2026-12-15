@@ -157,12 +157,16 @@ export const PosView = () => {
   const cargarCatalogoPOS = async () => {
     if (!sucursalActiva || !empresa?.id) return;
 
+    const cacheKeyCat = `pos_cache_categorias_${empresa.id}_${sucursalActiva.id}`;
+    const cacheKeyProd = `pos_cache_productos_${empresa.id}_${sucursalActiva.id}`;
+
     try {
       const [resCat, resProd] = await Promise.all([
         supabase
           .from('categorias')
           .select('*')
           .eq('empresa_id', empresa.id)
+          .or(`sucursal_id.eq.${sucursalActiva.id},sucursal_id.is.null`)
           .order('orden'),
         supabase
           .from('productos')
@@ -184,20 +188,21 @@ export const PosView = () => {
             )
           `)
           .eq('empresa_id', empresa.id)
+          .eq('sucursal_id', sucursalActiva.id)
           .eq('activo', true)
       ]);
 
       if (resCat.data) {
         setCategorias(resCat.data);
-        localStorage.setItem(`pos_cache_categorias_${empresa.id}`, JSON.stringify(resCat.data));
+        localStorage.setItem(cacheKeyCat, JSON.stringify(resCat.data));
       }
       if (resProd.data) {
         setProductos(resProd.data);
-        localStorage.setItem(`pos_cache_productos_${empresa.id}`, JSON.stringify(resProd.data));
+        localStorage.setItem(cacheKeyProd, JSON.stringify(resProd.data));
       }
     } catch {
-      const cacheCat = localStorage.getItem(`pos_cache_categorias_${empresa.id}`);
-      const cacheProd = localStorage.getItem(`pos_cache_productos_${empresa.id}`);
+      const cacheCat = localStorage.getItem(cacheKeyCat);
+      const cacheProd = localStorage.getItem(cacheKeyProd);
       if (cacheCat) setCategorias(JSON.parse(cacheCat));
       if (cacheProd) setProductos(JSON.parse(cacheProd));
     }
@@ -847,7 +852,7 @@ export const PosView = () => {
             <Search className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
             <input
               type="text"
-              placeholder="Buscar prenda por nombre o código..."
+              placeholder={`Buscar prenda en ${sucursalActiva?.nombre}...`}
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
@@ -882,39 +887,45 @@ export const PosView = () => {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[640px] overflow-y-auto pr-1">
-          {productosFiltrados.map((prod) => {
-            const precios = obtenerPreciosSucursal(prod);
+          {productosFiltrados.length === 0 ? (
+            <div className="col-span-full py-12 text-center text-xs text-slate-500 bg-slate-900/40 rounded-xl border border-slate-800">
+              No hay prendas cargadas en {sucursalActiva?.nombre}.
+            </div>
+          ) : (
+            productosFiltrados.map((prod) => {
+              const precios = obtenerPreciosSucursal(prod);
 
-            return (
-              <div
-                key={prod.id}
-                onClick={() => setProductoSeleccionado(prod)}
-                className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-xl p-3 flex flex-col justify-between cursor-pointer transition-all hover:scale-[1.02] shadow-sm select-none"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-semibold uppercase text-slate-500 tracking-wider truncate">
-                      {prod.categorias?.nombre}
-                    </span>
-                    {prod.es_concesion && (
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
-                        Concesión
+              return (
+                <div
+                  key={prod.id}
+                  onClick={() => setProductoSeleccionado(prod)}
+                  className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-xl p-3 flex flex-col justify-between cursor-pointer transition-all hover:scale-[1.02] shadow-sm select-none"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] font-semibold uppercase text-slate-500 tracking-wider truncate">
+                        {prod.categorias?.nombre}
                       </span>
-                    )}
+                      {prod.es_concesion && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                          Concesión
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="font-bold text-slate-100 text-sm mt-0.5 line-clamp-2">
+                      {prod.nombre}
+                    </h4>
                   </div>
-                  <h4 className="font-bold text-slate-100 text-sm mt-0.5 line-clamp-2">
-                    {prod.nombre}
-                  </h4>
+                  <div className="mt-3 flex justify-between items-baseline border-t border-slate-800/80 pt-2">
+                    <span className="text-xs text-slate-400">Variantes</span>
+                    <span className="font-extrabold text-emerald-400 text-sm">
+                      ${Number(precios.venta).toLocaleString()}
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-3 flex justify-between items-baseline border-t border-slate-800/80 pt-2">
-                  <span className="text-xs text-slate-400">Variantes</span>
-                  <span className="font-extrabold text-emerald-400 text-sm">
-                    ${Number(precios.venta).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </div>
 
@@ -1622,7 +1633,7 @@ export const PosView = () => {
                       {(contextoTicketSeleccionado.reservaCercana.reservas_detalle || []).map(
                         (rd: any, rIdx: number) => (
                           <p key={rIdx} className="text-slate-300">
-                            • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                            - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                             {rd.variantes?.talles_catalogo?.etiqueta || ''})
                           </p>
                         )

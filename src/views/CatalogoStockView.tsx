@@ -3,12 +3,12 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { registrarAuditoria } from '../lib/auditoria';
 import type { Categoria } from '../types/database';
-import { 
-  Boxes, 
-  Plus, 
-  Save, 
-  Search, 
-  Check, 
+import {
+  Boxes,
+  Plus,
+  Save,
+  Search,
+  Check,
   AlertCircle,
   Loader2,
   Edit2,
@@ -47,6 +47,10 @@ export const CatalogoStockView = () => {
   const [nuevoColor, setNuevoColor] = useState('');
   const [busqueda, setBusqueda] = useState('');
 
+  // Alta rápida de categoría para la sucursal activa
+  const [nuevaCatNombre, setNuevaCatNombre] = useState('');
+  const [creandoCat, setCreandoCat] = useState(false);
+
   // Estados Modal Nuevo Producto
   const [mostrarModalNuevo, setMostrarModalNuevo] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState('');
@@ -81,24 +85,19 @@ export const CatalogoStockView = () => {
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
 
-  const sucursalEfectivaId = esAdmin 
-    ? (sucursalActiva?.id || perfil?.sucursal_id) 
+  const sucursalEfectivaId = esAdmin
+    ? (sucursalActiva?.id || perfil?.sucursal_id)
     : (perfil?.sucursal_id || sucursalActiva?.id);
 
   const sucursalEfectivaNombre = sucursalActiva?.nombre || 'Sucursal Asignada';
   const alcanzoLimiteGratis = esPlanGratis && productos.length >= LIMITE_PRODUCTOS_GRATIS;
 
   useEffect(() => {
-    if (empresa?.id) {
+    if (empresa?.id && sucursalEfectivaId) {
       cargarDatosMaestros();
-    }
-  }, [empresa?.id]);
-
-  useEffect(() => {
-    if (sucursalEfectivaId && empresa?.id) {
       cargarProductos();
     }
-  }, [sucursalEfectivaId, empresa?.id]);
+  }, [empresa?.id, sucursalEfectivaId]);
 
   useEffect(() => {
     if (productoSeleccionado && sucursalEfectivaId) {
@@ -107,22 +106,22 @@ export const CatalogoStockView = () => {
   }, [productoSeleccionado, sucursalEfectivaId]);
 
   const cargarDatosMaestros = async () => {
-    let catQuery = supabase.from('categorias').select('*').order('orden');
-    if (empresa?.id) {
-      catQuery = catQuery.eq('empresa_id', empresa.id);
-    }
+    if (!empresa?.id || !sucursalEfectivaId) return;
 
     const [resCat, resTalles, resProvs] = await Promise.all([
-      catQuery,
+      supabase
+        .from('categorias')
+        .select('*')
+        .eq('empresa_id', empresa.id)
+        .or(`sucursal_id.eq.${sucursalEfectivaId},sucursal_id.is.null`)
+        .order('orden'),
       supabase.from('talles_catalogo').select('*').order('orden'),
-      empresa?.id
-        ? supabase
-            .from('proveedores')
-            .select('id, nombre, es_concesion, porcentaje_defecto')
-            .eq('empresa_id', empresa.id)
-            .eq('activo', true)
-            .order('nombre')
-        : Promise.resolve({ data: [] })
+      supabase
+        .from('proveedores')
+        .select('id, nombre, es_concesion, porcentaje_defecto')
+        .eq('empresa_id', empresa.id)
+        .eq('activo', true)
+        .order('nombre')
     ]);
 
     if (resCat.data) {
@@ -133,7 +132,6 @@ export const CatalogoStockView = () => {
     }
     if (resTalles.data) {
       setTalles(resTalles.data as TalleCatalogo[]);
-      setTallesSeleccionadosIds([]);
     }
     if (resProvs.data) {
       setProveedores(resProvs.data as ProveedorSimple[]);
@@ -165,6 +163,7 @@ export const CatalogoStockView = () => {
         )
       `)
       .eq('empresa_id', empresa.id)
+      .eq('sucursal_id', sucursalEfectivaId)
       .eq('activo', true)
       .order('nombre');
 
@@ -178,6 +177,35 @@ export const CatalogoStockView = () => {
       } else if (data.length === 0) {
         setProductoSeleccionado(null);
       }
+    }
+  };
+
+  const handleCrearCategoriaRapida = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!empresa?.id || !sucursalEfectivaId || !nuevaCatNombre.trim()) return;
+
+    setCreandoCat(true);
+    const { data: creada, error } = await supabase
+      .from('categorias')
+      .insert({
+        empresa_id: empresa.id,
+        sucursal_id: sucursalEfectivaId,
+        nombre: nuevaCatNombre.trim(),
+        orden: categorias.length + 1
+      })
+      .select()
+      .single();
+    setCreandoCat(false);
+
+    if (error) {
+      setErrorModal('Error creando categoría: ' + error.message);
+      return;
+    }
+
+    setNuevaCatNombre('');
+    await cargarDatosMaestros();
+    if (creada) {
+      handleCambiarCategoriaModal(creada.id);
     }
   };
 
@@ -232,25 +260,31 @@ export const CatalogoStockView = () => {
     if (!cat) return 'superior';
     const nom = cat.nombre.toLowerCase();
 
-    if (nom.includes('pantalon') || nom.includes('bermuda') || nom.includes('denim')) {
+    if (nom.includes('pantalon') || nom.includes('bermuda') || nom.includes('denim') || nom.includes('jean')) {
       return 'numerico';
     }
-    if (nom.includes('accesorio')) {
+    if (nom.includes('accesorio') || nom.includes('gorra') || nom.includes('media')) {
       return 'unico';
     }
     return 'superior';
+  };
+
+  const obtenerTallesParaCurva = (curva: 'superior' | 'numerico' | 'unico') => {
+    const filtrados = talles.filter((t) => t.tipo_curva === curva);
+    return filtrados.length > 0 ? filtrados : talles;
   };
 
   const handleCambiarCategoriaModal = (catId: string) => {
     setNuevaCategoriaId(catId);
     setErrorModal(null);
     const curva = obtenerTipoCurvaPorCategoria(catId);
+    const disponibles = obtenerTallesParaCurva(curva);
 
     if (curva === 'unico') {
-      const unico = talles.filter((t) => t.tipo_curva === 'unico').map((t) => t.id);
-      setTallesSeleccionadosIds(unico);
+      const unicos = disponibles.filter((t) => t.tipo_curva === 'unico').map((t) => t.id);
+      setTallesSeleccionadosIds(unicos.length > 0 ? unicos : disponibles.map((t) => t.id));
     } else {
-      setTallesSeleccionadosIds([]);
+      setTallesSeleccionadosIds(disponibles.map((t) => t.id));
     }
   };
 
@@ -328,6 +362,7 @@ export const CatalogoStockView = () => {
         .from('productos')
         .select('*')
         .eq('empresa_id', empresa.id)
+        .eq('sucursal_id', sucursalEfectivaId)
         .ilike('nombre', nuevoNombre.trim())
         .maybeSingle();
 
@@ -336,11 +371,12 @@ export const CatalogoStockView = () => {
           .from('productos')
           .select('id', { count: 'exact', head: true })
           .eq('empresa_id', empresa.id)
+          .eq('sucursal_id', sucursalEfectivaId)
           .eq('activo', true);
 
         if ((totalActivos || 0) >= LIMITE_PRODUCTOS_GRATIS) {
           setErrorModal(
-            `El Plan Gratis permite cargar hasta ${LIMITE_PRODUCTOS_GRATIS} productos/prendas. Pasate a un plan pago para agregar más.`
+            `El Plan Gratis permite cargar hasta ${LIMITE_PRODUCTOS_GRATIS} productos/prendas por sucursal.`
           );
           setCreandoProducto(false);
           return;
@@ -354,6 +390,7 @@ export const CatalogoStockView = () => {
           .from('productos')
           .insert({
             empresa_id: empresa.id,
+            sucursal_id: sucursalEfectivaId,
             nombre: nuevoNombre.trim(),
             categoria_id: nuevaCategoriaId,
             precio_costo: costoNumerico,
@@ -374,7 +411,8 @@ export const CatalogoStockView = () => {
           .update({
             es_concesion: nuevoEsConcesion,
             proveedor_id: nuevoProveedorId || null,
-            porcentaje_concesion: pctConcesionNum
+            porcentaje_concesion: pctConcesionNum,
+            activo: true
           })
           .eq('id', prodData.id);
       }
@@ -546,17 +584,10 @@ export const CatalogoStockView = () => {
         .eq('producto_id', productoSeleccionado.id)
         .eq('sucursal_id', sucursalEfectivaId);
 
-      const { count } = await supabase
-        .from('stock_sucursal')
-        .select('*', { count: 'exact', head: true })
-        .in('variante_id', varianteIds);
-
-      if (!count || count === 0) {
-        await supabase
-          .from('productos')
-          .update({ activo: false })
-          .eq('id', productoSeleccionado.id);
-      }
+      await supabase
+        .from('productos')
+        .update({ activo: false })
+        .eq('id', productoSeleccionado.id);
 
       if (empresa?.id) {
         await registrarAuditoria({
@@ -740,10 +771,10 @@ export const CatalogoStockView = () => {
   );
 
   const curvaActualModal = obtenerTipoCurvaPorCategoria(nuevaCategoriaId);
-  const tallesDisponiblesModal = talles.filter((t) => t.tipo_curva === curvaActualModal);
+  const tallesDisponiblesModal = obtenerTallesParaCurva(curvaActualModal);
 
-  const preciosSeleccionado = productoSeleccionado 
-    ? obtenerPreciosSucursal(productoSeleccionado) 
+  const preciosSeleccionado = productoSeleccionado
+    ? obtenerPreciosSucursal(productoSeleccionado)
     : { costo: 0, venta: 0 };
 
   return (
@@ -777,9 +808,8 @@ export const CatalogoStockView = () => {
                 setNuevoEsConcesion(false);
                 setNuevoProveedorId('');
                 setNuevoPorcentajeConcesion('70');
-                if (categorias.length > 0) {
-                  handleCambiarCategoriaModal(categorias[0].id);
-                }
+                const catInicial = categorias[0]?.id || '';
+                handleCambiarCategoriaModal(catInicial);
               }}
               className="bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
             >
@@ -793,7 +823,7 @@ export const CatalogoStockView = () => {
       {esPlanGratis && (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center justify-between gap-2">
           <span>
-            Estás en el <strong>Plan Gratis</strong>: podés cargar y probar con hasta <strong>{LIMITE_PRODUCTOS_GRATIS} productos/prendas</strong> ({productos.length} de {LIMITE_PRODUCTOS_GRATIS} usados).
+            Estás en el <strong>Plan Gratis</strong>: podés cargar y probar con hasta <strong>{LIMITE_PRODUCTOS_GRATIS} productos/prendas</strong> en {sucursalEfectivaNombre} ({productos.length} de {LIMITE_PRODUCTOS_GRATIS} usados).
           </span>
         </div>
       )}
@@ -821,7 +851,7 @@ export const CatalogoStockView = () => {
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
             <input
               type="text"
-              placeholder="Buscar prenda..."
+              placeholder={`Buscar en ${sucursalEfectivaNombre}...`}
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500"
@@ -829,59 +859,65 @@ export const CatalogoStockView = () => {
           </div>
 
           <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
-            {productosFiltrados.map((prod) => {
-              const pSucursal = obtenerPreciosSucursal(prod);
-              const margen = pSucursal.costo > 0 
-                ? Math.round(((pSucursal.venta - pSucursal.costo) / pSucursal.costo) * 100) 
-                : null;
+            {productosFiltrados.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500">
+                No hay prendas cargadas en {sucursalEfectivaNombre}.
+              </div>
+            ) : (
+              productosFiltrados.map((prod) => {
+                const pSucursal = obtenerPreciosSucursal(prod);
+                const margen = pSucursal.costo > 0
+                  ? Math.round(((pSucursal.venta - pSucursal.costo) / pSucursal.costo) * 100)
+                  : null;
 
-              return (
-                <div
-                  key={prod.id}
-                  onClick={() => setProductoSeleccionado(prod)}
-                  className={`p-3 rounded-lg border transition-all cursor-pointer ${
-                    productoSeleccionado?.id === prod.id
-                      ? 'bg-sky-500/10 border-sky-500/60 shadow-sm'
-                      : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex justify-between items-start gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-bold text-white text-xs">{prod.nombre}</h4>
-                        {prod.es_concesion && (
-                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                            Concesión {prod.porcentaje_concesion ?? 0}%
+                return (
+                  <div
+                    key={prod.id}
+                    onClick={() => setProductoSeleccionado(prod)}
+                    className={`p-3 rounded-lg border transition-all cursor-pointer ${
+                      productoSeleccionado?.id === prod.id
+                        ? 'bg-sky-500/10 border-sky-500/60 shadow-sm'
+                        : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="font-bold text-white text-xs">{prod.nombre}</h4>
+                          {prod.es_concesion && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              Concesión {prod.porcentaje_concesion ?? 0}%
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-400 uppercase mt-0.5">
+                          {prod.categorias?.nombre || 'Sin categoría'}
+                          {prod.proveedores?.nombre ? ` · ${prod.proveedores.nombre}` : ''}
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-emerald-400 text-xs shrink-0">
+                        ${pSucursal.venta.toLocaleString()}
+                      </span>
+                    </div>
+
+                    {esAdmin && (
+                      <div className="mt-2 pt-2 border-t border-slate-900 flex justify-between text-[10px] text-slate-500 font-medium">
+                        <span>
+                          {pSucursal.costo > 0
+                            ? `Costo (${sucursalEfectivaNombre}): $${pSucursal.costo.toLocaleString()}`
+                            : 'Costo: Sin cargar'}
+                        </span>
+                        {margen !== null && (
+                          <span className="text-sky-400 font-bold">
+                            Margen: +{margen}%
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] text-slate-400 uppercase mt-0.5">
-                        {prod.categorias?.nombre}
-                        {prod.proveedores?.nombre ? ` · ${prod.proveedores.nombre}` : ''}
-                      </p>
-                    </div>
-                    <span className="font-mono font-bold text-emerald-400 text-xs shrink-0">
-                      ${pSucursal.venta.toLocaleString()}
-                    </span>
+                    )}
                   </div>
-
-                  {esAdmin && (
-                    <div className="mt-2 pt-2 border-t border-slate-900 flex justify-between text-[10px] text-slate-500 font-medium">
-                      <span>
-                        {pSucursal.costo > 0
-                          ? `Costo (${sucursalEfectivaNombre}): $${pSucursal.costo.toLocaleString()}`
-                          : 'Costo: Sin cargar'}
-                      </span>
-                      {margen !== null && (
-                        <span className="text-sky-400 font-bold">
-                          Margen: +{margen}%
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -899,7 +935,7 @@ export const CatalogoStockView = () => {
                       Concesión · {productoSeleccionado.proveedores?.nombre || 'Proveedor'} ({productoSeleccionado.porcentaje_concesion ?? 0}%)
                     </span>
                   )}
-                  
+
                   {esAdmin && (
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1044,7 +1080,7 @@ export const CatalogoStockView = () => {
             </>
           ) : (
             <div className="py-20 text-center text-slate-500 text-xs">
-              Seleccioná un producto del listado o creá uno nuevo.
+              Seleccioná un producto de {sucursalEfectivaNombre} o creá uno nuevo.
             </div>
           )}
         </div>
@@ -1234,10 +1270,10 @@ export const CatalogoStockView = () => {
             <div className="flex justify-between items-start border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-black uppercase text-white">
-                  Crear / Asignar Prenda
+                  Crear Prenda ({sucursalEfectivaNombre})
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Definí talles, colores y precio para <strong className="text-sky-400">{sucursalEfectivaNombre}</strong>.
+                  Definí categoría, talles, colores y precio exclusivo para <strong className="text-sky-400">{sucursalEfectivaNombre}</strong>.
                 </p>
               </div>
               <button
@@ -1269,17 +1305,37 @@ export const CatalogoStockView = () => {
                 />
               </div>
 
-              <div>
-                <label className="block uppercase font-bold text-slate-400 mb-1">Categoría</label>
-                <select
-                  value={nuevaCategoriaId}
-                  onChange={(e) => handleCambiarCategoriaModal(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
-                >
-                  {categorias.map((c) => (
-                    <option key={c.id} value={c.id}>{c.nombre}</option>
-                  ))}
-                </select>
+              <div className="space-y-2">
+                <label className="block uppercase font-bold text-slate-400">Categoría</label>
+                {categorias.length > 0 && (
+                  <select
+                    value={nuevaCategoriaId}
+                    onChange={(e) => handleCambiarCategoriaModal(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                  >
+                    {categorias.map((c) => (
+                      <option key={c.id} value={c.id}>{c.nombre}</option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nueva categoría (ej. Remeras, Buzos, Jeans)..."
+                    value={nuevaCatNombre}
+                    onChange={(e) => setNuevaCatNombre(e.target.value)}
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-sky-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={creandoCat || !nuevaCatNombre.trim()}
+                    onClick={handleCrearCategoriaRapida}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-sky-400 font-bold rounded-lg cursor-pointer"
+                  >
+                    {creandoCat ? '...' : '+ Categoría'}
+                  </button>
+                </div>
               </div>
 
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
@@ -1333,7 +1389,7 @@ export const CatalogoStockView = () => {
                   <label className="uppercase font-bold text-slate-400">
                     Talles Disponibles ({tallesSeleccionadosIds.length} seleccionados)
                   </label>
-                  {curvaActualModal !== 'unico' && (
+                  {curvaActualModal !== 'unico' && tallesDisponiblesModal.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1353,11 +1409,8 @@ export const CatalogoStockView = () => {
                   )}
                 </div>
 
-                {curvaActualModal === 'unico' ? (
-                  <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-amber-400 font-bold flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                    Talle Único (U) - Se asigna automáticamente para accesorios
-                  </div>
+                {tallesDisponiblesModal.length === 0 ? (
+                  <p className="text-amber-400 text-[11px]">No hay talles cargados en talles_catalogo.</p>
                 ) : (
                   <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                     {tallesDisponiblesModal.map((t) => {
