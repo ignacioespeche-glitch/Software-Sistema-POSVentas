@@ -40,7 +40,8 @@ import {
   Truck,
   Plus,
   MessageCircle,
-  CheckCircle2
+  CheckCircle2,
+  UserPlus
 } from 'lucide-react';
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -122,9 +123,22 @@ export const AdminView = () => {
   const [sincronizandoTn, setSincronizandoTn] = useState(false);
   const [copiadoApiKey, setCopiadoApiKey] = useState(false);
 
-  // Edición de WhatsApp del personal
-  const [editandoWhatsappUserId, setEditandoWhatsappUserId] = useState<string | null>(null);
-  const [whatsappTemp, setWhatsappTemp] = useState<string>('');
+  // Gestión de Personal: alta desde panel + edición en fila (nombre, apellido, rol, teléfono)
+  const [editandoUserId, setEditandoUserId] = useState<string | null>(null);
+  const [userNombreTemp, setUserNombreTemp] = useState<string>('');
+  const [userApellidoTemp, setUserApellidoTemp] = useState<string>('');
+  const [userRolTemp, setUserRolTemp] = useState<string>('vendedor');
+  const [userTelTemp, setUserTelTemp] = useState<string>('');
+  const [guardandoUserId, setGuardandoUserId] = useState<string | null>(null);
+
+  const [nuevoEmpNombre, setNuevoEmpNombre] = useState<string>('');
+  const [nuevoEmpApellido, setNuevoEmpApellido] = useState<string>('');
+  const [nuevoEmpEmail, setNuevoEmpEmail] = useState<string>('');
+  const [nuevoEmpPassword, setNuevoEmpPassword] = useState<string>('');
+  const [nuevoEmpTelefono, setNuevoEmpTelefono] = useState<string>('');
+  const [nuevoEmpRol, setNuevoEmpRol] = useState<'admin' | 'encargado' | 'vendedor'>('vendedor');
+  const [nuevoEmpSucursalId, setNuevoEmpSucursalId] = useState<string>('');
+  const [creandoEmpleado, setCreandoEmpleado] = useState<boolean>(false);
 
   // Configuración de seguridad de descuentos
   const [maxDescuentoPct, setMaxDescuentoPct] = useState<number>(10);
@@ -277,7 +291,12 @@ export const AdminView = () => {
       querySucs = querySucs.eq('empresa_id', empresaIdEfectivo);
     }
     const { data: sucs } = await querySucs;
-    if (sucs) setSucursales(sucs as Sucursal[]);
+    if (sucs) {
+      setSucursales(sucs as Sucursal[]);
+      if (!nuevoEmpSucursalId && sucs.length > 0) {
+        setNuevoEmpSucursalId(sucs[0].id);
+      }
+    }
 
     let queryVentas = supabase
       .from('ventas')
@@ -786,20 +805,105 @@ export const AdminView = () => {
     }
   };
 
-  const handleGuardarWhatsappUsuario = async (userId: string) => {
-    const limpio = whatsappTemp.replace(/[^\d+]/g, '').trim();
-    const { error } = await supabase
+  const iniciarEdicionUsuario = (u: any) => {
+    setEditandoUserId(u.id);
+    setUserNombreTemp(u.nombre || '');
+    setUserApellidoTemp(u.apellido || '');
+    setUserRolTemp(u.rol || 'vendedor');
+    setUserTelTemp(u.telefono || u.telefono_whatsapp || '');
+  };
+
+  const handleGuardarUsuarioEnFila = async (userId: string) => {
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
+    if (!userNombreTemp.trim()) {
+      alert('El nombre no puede estar vacío.');
+      return;
+    }
+
+    setGuardandoUserId(userId);
+    const telLimpio = userTelTemp.replace(/[^\d+]/g, '').trim() || null;
+
+    let query = supabase
       .from('perfiles')
-      .update({ telefono_whatsapp: limpio || null })
+      .update({
+        nombre: userNombreTemp.trim(),
+        apellido: userApellidoTemp.trim() || null,
+        rol: userRolTemp,
+        telefono: telLimpio,
+        telefono_whatsapp: telLimpio
+      })
       .eq('id', userId);
 
-    if (error) {
-      alert('Error guardando WhatsApp: ' + error.message);
-    } else {
-      setEditandoWhatsappUserId(null);
-      setWhatsappTemp('');
-      cargarDatosAdmin();
+    if (empresaIdEfectivo) {
+      query = query.eq('empresa_id', empresaIdEfectivo);
     }
+
+    const { error } = await query;
+    setGuardandoUserId(null);
+
+    if (error) {
+      alert('Error guardando datos del usuario: ' + error.message);
+      return;
+    }
+
+    if (empresaIdEfectivo) {
+      await registrarAuditoria({
+        empresaId: empresaIdEfectivo,
+        usuarioId: perfil?.id,
+        usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+        accion: 'PERSONAL_EDITADO',
+        detalle: `Se actualizó el perfil de ${userNombreTemp.trim()} ${userApellidoTemp.trim()} (${userRolTemp}).`
+      });
+    }
+
+    setEditandoUserId(null);
+    await cargarDatosAdmin();
+  };
+
+  const handleCrearEmpleadoPanel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
+    if (!empresaIdEfectivo || !nuevoEmpNombre.trim() || !nuevoEmpEmail.trim() || !nuevoEmpPassword.trim()) {
+      alert('Completá nombre, correo electrónico y contraseña inicial.');
+      return;
+    }
+
+    setCreandoEmpleado(true);
+    const { data, error } = await supabase.functions.invoke('crear-empleado', {
+      body: {
+        empresa_id: empresaIdEfectivo,
+        sucursal_id: nuevoEmpSucursalId || sucursales[0]?.id || null,
+        email: nuevoEmpEmail.trim().toLowerCase(),
+        password: nuevoEmpPassword,
+        nombre: nuevoEmpNombre.trim(),
+        apellido: nuevoEmpApellido.trim() || null,
+        telefono: nuevoEmpTelefono.replace(/[^\d+]/g, '').trim() || null,
+        rol: nuevoEmpRol
+      }
+    });
+    setCreandoEmpleado(false);
+
+    if (error || data?.error) {
+      alert('No se pudo crear el integrante: ' + (data?.error || error?.message));
+      return;
+    }
+
+    await registrarAuditoria({
+      empresaId: empresaIdEfectivo,
+      usuarioId: perfil?.id,
+      usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+      accion: 'PERSONAL_CREADO',
+      detalle: `Se dio de alta a ${nuevoEmpNombre.trim()} ${nuevoEmpApellido.trim()} (${nuevoEmpEmail.trim()}) con rol ${nuevoEmpRol}.`
+    });
+
+    setNuevoEmpNombre('');
+    setNuevoEmpApellido('');
+    setNuevoEmpEmail('');
+    setNuevoEmpPassword('');
+    setNuevoEmpTelefono('');
+    setNuevoEmpRol('vendedor');
+    await cargarDatosAdmin();
+    alert('¡Integrante agregado con éxito!');
   };
 
   const handleGuardarMetodoPago = async () => {
@@ -2058,7 +2162,7 @@ export const AdminView = () => {
               <ShieldCheck className="w-5 h-5 text-sky-400" /> Personal, Control de Accesos & Seguridad
             </h2>
             <p className="text-xs text-slate-400">
-              Aprobá cuentas de empleados, reasigná locales, cargá su WhatsApp para avisos de tareas y definí el tope de descuento.
+              Agregá integrantes nuevos, editá nombre, rol, teléfono o sucursal de cada empleado y definí el tope de descuento.
             </p>
           </div>
 
@@ -2102,128 +2206,296 @@ export const AdminView = () => {
           </form>
         </div>
 
+        {/* Formulario para que cada dueño agregue empleados nuevos desde su panel */}
+        <form
+          onSubmit={handleCrearEmpleadoPanel}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2.5 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
+        >
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">Nombre *</label>
+            <input
+              type="text"
+              required
+              placeholder="Ej. Marco"
+              value={nuevoEmpNombre}
+              onChange={(e) => setNuevoEmpNombre(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">Apellido</label>
+            <input
+              type="text"
+              placeholder="Ej. Cisterna"
+              value={nuevoEmpApellido}
+              onChange={(e) => setNuevoEmpApellido(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="block uppercase font-bold text-slate-400 mb-1">Email de Acceso *</label>
+            <input
+              type="email"
+              required
+              placeholder="empleado@gmail.com"
+              value={nuevoEmpEmail}
+              onChange={(e) => setNuevoEmpEmail(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">Clave Inicial *</label>
+            <input
+              type="text"
+              required
+              minLength={6}
+              placeholder="Mín. 6 caract."
+              value={nuevoEmpPassword}
+              onChange={(e) => setNuevoEmpPassword(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">Teléfono</label>
+            <input
+              type="text"
+              placeholder="2615551234"
+              value={nuevoEmpTelefono}
+              onChange={(e) => setNuevoEmpTelefono(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block uppercase font-bold text-slate-400 mb-1">Rol & Sucursal</label>
+            <div className="flex gap-1.5">
+              <select
+                value={nuevoEmpRol}
+                onChange={(e) => setNuevoEmpRol(e.target.value as any)}
+                className="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white font-bold cursor-pointer"
+              >
+                <option value="vendedor">Vendedor</option>
+                <option value="encargado">Encargado</option>
+                <option value="admin">Admin</option>
+              </select>
+
+              <select
+                value={nuevoEmpSucursalId}
+                onChange={(e) => setNuevoEmpSucursalId(e.target.value)}
+                className="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white font-semibold cursor-pointer"
+              >
+                {sucursales.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <button
+              type="submit"
+              disabled={creandoEmpleado}
+              className="w-full bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              {creandoEmpleado ? 'Creando...' : 'Agregar'}
+            </button>
+          </div>
+        </form>
+
         <div className="overflow-x-auto border border-slate-800 rounded-lg">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
               <tr>
                 <th className="px-4 py-3">Nombre Completo</th>
                 <th className="px-3 py-3">Rol</th>
-                <th className="px-3 py-3">WhatsApp (Avisos)</th>
+                <th className="px-3 py-3">Teléfono / WhatsApp</th>
                 <th className="px-3 py-3">Sucursal Asignada</th>
                 <th className="px-3 py-3">Estado</th>
-                <th className="px-3 py-3 text-right">Acción</th>
+                <th className="px-3 py-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {usuarios.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-800/30">
-                  <td className="px-4 py-3 font-bold text-white">
-                    {u.nombre} {u.apellido || ''}
-                  </td>
-                  <td className="px-3 py-3">
-                    <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-sky-400">
-                      {u.rol}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3">
-                    {editandoWhatsappUserId === u.id ? (
-                      <div className="flex items-center gap-1">
+              {usuarios.map((u) => {
+                const editandoEsteUsuario = editandoUserId === u.id;
+                const telMostrar = u.telefono || u.telefono_whatsapp || '';
+
+                return (
+                  <tr key={u.id} className={editandoEsteUsuario ? 'bg-sky-500/5' : 'hover:bg-slate-800/30'}>
+                    <td className="px-4 py-3 font-bold text-white">
+                      {editandoEsteUsuario ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="Nombre"
+                            value={userNombreTemp}
+                            onChange={(e) => setUserNombreTemp(e.target.value)}
+                            className="w-32 bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none"
+                            autoFocus
+                          />
+                          <input
+                            type="text"
+                            placeholder="Apellido"
+                            value={userApellidoTemp}
+                            onChange={(e) => setUserApellidoTemp(e.target.value)}
+                            className="w-36 bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <span>
+                            {u.nombre} {u.apellido || ''}
+                          </span>
+                          {u.email && (
+                            <span className="block text-[11px] font-normal text-slate-400">
+                              {u.email}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="px-3 py-3">
+                      {editandoEsteUsuario ? (
+                        <select
+                          value={userRolTemp}
+                          onChange={(e) => setUserRolTemp(e.target.value)}
+                          className="bg-slate-950 border border-sky-500 text-white text-xs rounded-lg px-2 py-1 font-bold uppercase cursor-pointer"
+                        >
+                          <option value="vendedor">Vendedor</option>
+                          <option value="encargado">Encargado</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      ) : (
+                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-sky-400">
+                          {u.rol}
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-3 py-3">
+                      {editandoEsteUsuario ? (
                         <input
                           type="text"
-                          placeholder="Ej. 5492615551234"
-                          value={whatsappTemp}
-                          onChange={(e) => setWhatsappTemp(e.target.value)}
+                          placeholder="Ej. 2615551234"
+                          value={userTelTemp}
+                          onChange={(e) => setUserTelTemp(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              handleGuardarWhatsappUsuario(u.id);
+                              handleGuardarUsuarioEnFila(u.id);
                             }
                           }}
-                          className="w-36 bg-slate-950 border border-sky-500 rounded px-2 py-1 text-white font-mono text-xs focus:outline-none"
-                          autoFocus
+                          className="w-36 bg-slate-950 border border-sky-500 rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none"
                         />
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => handleGuardarWhatsappUsuario(u.id)}
-                          className="p-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded cursor-pointer"
-                          title="Guardar teléfono"
+                          onClick={() => iniciarEdicionUsuario(u)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-500/50 text-xs cursor-pointer transition-colors"
                         >
-                          <Check className="w-3.5 h-3.5" />
+                          <Phone className="w-3 h-3 text-emerald-400" />
+                          {telMostrar ? (
+                            <span className="font-mono text-slate-200 font-semibold">{telMostrar}</span>
+                          ) : (
+                            <span className="text-slate-500 italic">+ Cargar teléfono</span>
+                          )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditandoWhatsappUserId(null)}
-                          className="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded cursor-pointer"
-                          title="Cancelar"
+                      )}
+                    </td>
+
+                    <td className="px-3 py-3">
+                      {u.rol === 'admin' && !editandoEsteUsuario ? (
+                        <span className="text-slate-400 font-semibold italic">Global (Todas)</span>
+                      ) : (
+                        <select
+                          value={u.sucursal_id || ''}
+                          onChange={(e) => handleCambiarSucursalUsuario(u.id, e.target.value)}
+                          className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded px-2 py-1 focus:outline-none focus:border-sky-500 font-semibold cursor-pointer"
                         >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditandoWhatsappUserId(u.id);
-                          setWhatsappTemp(u.telefono_whatsapp || '');
-                        }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-500/50 text-xs cursor-pointer transition-colors"
+                          {sucursales.map((s) => (
+                            <option key={s.id} value={s.id} className="bg-slate-900">
+                              {s.nombre}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+
+                    <td className="px-3 py-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          u.activo
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
+                        }`}
                       >
-                        <Phone className="w-3 h-3 text-emerald-400" />
-                        {u.telefono_whatsapp ? (
-                          <span className="font-mono text-slate-200 font-semibold">{u.telefono_whatsapp}</span>
-                        ) : (
-                          <span className="text-slate-500 italic">+ Cargar WhatsApp</span>
-                        )}
-                      </button>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    {u.rol === 'admin' ? (
-                      <span className="text-slate-400 font-semibold italic">Global (Todas)</span>
-                    ) : (
-                      <select
-                        value={u.sucursal_id || ''}
-                        onChange={(e) => handleCambiarSucursalUsuario(u.id, e.target.value)}
-                        className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded px-2 py-1 focus:outline-none focus:border-sky-500 font-semibold cursor-pointer"
-                      >
-                        {sucursales.map((s) => (
-                          <option key={s.id} value={s.id} className="bg-slate-900">
-                            {s.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        u.activo
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                          : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
-                      }`}
-                    >
-                      {u.activo ? 'Habilitado' : 'Pendiente / Inactivo'}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3 text-right">
-                    {u.activo ? (
-                      <button
-                        onClick={() => handleCambiarEstadoUsuario(u.id, false)}
-                        className="px-2.5 py-1 bg-slate-800 hover:bg-rose-950 text-rose-400 rounded text-[11px] font-bold cursor-pointer"
-                      >
-                        Suspender
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleCambiarEstadoUsuario(u.id, true)}
-                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-bold cursor-pointer"
-                      >
-                        Aprobar Cuenta
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                        {u.activo ? 'Habilitado' : 'Pendiente / Inactivo'}
+                      </span>
+                    </td>
+
+                    <td className="px-3 py-3 text-right">
+                      {editandoEsteUsuario ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={guardandoUserId === u.id}
+                            onClick={() => handleGuardarUsuarioEnFila(u.id)}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Guardar cambios"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            {guardandoUserId === u.id ? '...' : 'Guardar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditandoUserId(null)}
+                            className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold inline-flex items-center cursor-pointer"
+                            title="Cancelar"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => iniciarEdicionUsuario(u)}
+                            className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
+                            title="Editar nombre, rol o teléfono"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {u.activo ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCambiarEstadoUsuario(u.id, false)}
+                              className="px-2.5 py-1 bg-slate-800 hover:bg-rose-950 text-rose-400 rounded text-[11px] font-bold cursor-pointer"
+                            >
+                              Suspender
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleCambiarEstadoUsuario(u.id, true)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-bold cursor-pointer"
+                            >
+                              Aprobar Cuenta
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2502,7 +2774,7 @@ export const AdminView = () => {
                 </p>
                 {(contextoTicketAudit.reservaCercana.reservas_detalle || []).map((rd: any, rIdx: number) => (
                   <p key={rIdx} className="text-slate-300">
-                    • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                    - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                     {rd.variantes?.talles_catalogo?.etiqueta || ''})
                   </p>
                 ))}
