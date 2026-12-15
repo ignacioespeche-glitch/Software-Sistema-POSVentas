@@ -37,7 +37,9 @@ interface CarritoItem {
   stockDisponible: number;
   esConcesion?: boolean;
   proveedorId?: string | null;
+  tipoConcesion?: 'porcentaje' | 'monto_fijo';
   porcentajeConcesion?: number | null;
+  montoConcesionFijo?: number | null;
 }
 
 interface CarritoPestaña {
@@ -219,6 +221,14 @@ export const PosView = () => {
     };
   };
 
+  const formatearBadgeItemConcesion = (item: CarritoItem) => {
+    if (!item.esConcesion) return null;
+    if (item.tipoConcesion === 'monto_fijo') {
+      return `Concesión $${Number(item.montoConcesionFijo || 0).toLocaleString()}`;
+    }
+    return `Concesión ${item.porcentajeConcesion ?? 0}%`;
+  };
+
   const cargarHistorialTurnoVendedor = async () => {
     if (!cajaActiva || !sucursalActiva) return;
 
@@ -234,6 +244,8 @@ export const PosView = () => {
             precio_unitario_cobrado,
             subtotal_linea,
             es_concesion,
+            tipo_concesion,
+            monto_concesion_fijo,
             porcentaje_concesion,
             monto_concesion,
             monto_local,
@@ -339,7 +351,10 @@ export const PosView = () => {
 
     const preciosLocal = obtenerPreciosSucursal(producto);
     const esConc = Boolean(producto?.es_concesion);
-    const pctConc = esConc ? Number(producto?.porcentaje_concesion ?? 0) : null;
+    const tipoConc: 'porcentaje' | 'monto_fijo' =
+      producto?.tipo_concesion === 'monto_fijo' ? 'monto_fijo' : 'porcentaje';
+    const pctConc = esConc && tipoConc === 'porcentaje' ? Number(producto?.porcentaje_concesion ?? 0) : null;
+    const montoFijoConc = esConc && tipoConc === 'monto_fijo' ? Number(producto?.monto_concesion_fijo ?? 0) : null;
 
     setCarritos((prev) =>
       prev.map((c) => {
@@ -367,7 +382,9 @@ export const PosView = () => {
             stockDisponible: stockActual,
             esConcesion: esConc,
             proveedorId: producto?.proveedor_id || null,
-            porcentajeConcesion: pctConc
+            tipoConcesion: tipoConc,
+            porcentajeConcesion: pctConc,
+            montoConcesionFijo: montoFijoConc
           };
           return { ...c, items: [...c.items, nuevoItem] };
         }
@@ -598,8 +615,19 @@ export const PosView = () => {
       for (const item of carritoActual.items) {
         const subtotalLinea = item.precioUnitario * item.cantidad;
         const esConc = Boolean(item.esConcesion);
-        const pctConc = esConc ? Number(item.porcentajeConcesion ?? 0) : null;
-        const montoConcesion = esConc && pctConc !== null ? Number(((subtotalLinea * pctConc) / 100).toFixed(2)) : 0;
+        const tipoConc: 'porcentaje' | 'monto_fijo' =
+          item.tipoConcesion === 'monto_fijo' ? 'monto_fijo' : 'porcentaje';
+        const pctConc = esConc && tipoConc === 'porcentaje' ? Number(item.porcentajeConcesion ?? 0) : null;
+        const fijoConc = esConc && tipoConc === 'monto_fijo' ? Number(item.montoConcesionFijo ?? 0) : null;
+
+        let montoConcesion = 0;
+        if (esConc) {
+          if (tipoConc === 'monto_fijo') {
+            montoConcesion = Number(((fijoConc || 0) * item.cantidad).toFixed(2));
+          } else {
+            montoConcesion = Number(((subtotalLinea * (pctConc || 0)) / 100).toFixed(2));
+          }
+        }
         const montoLocal = Number((subtotalLinea - montoConcesion).toFixed(2));
 
         await supabase.from('ventas_detalle').insert({
@@ -611,7 +639,9 @@ export const PosView = () => {
           subtotal_linea: subtotalLinea,
           es_concesion: esConc,
           proveedor_id: esConc ? (item.proveedorId || null) : null,
+          tipo_concesion: tipoConc,
           porcentaje_concesion: pctConc,
+          monto_concesion_fijo: fijoConc,
           monto_concesion: montoConcesion,
           monto_local: montoLocal
         });
@@ -970,54 +1000,57 @@ export const PosView = () => {
               <p className="text-xs">El mostrador está vacío</p>
             </div>
           ) : (
-            carritoActual.items.map((item) => (
-              <div
-                key={item.varianteId}
-                className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center text-xs"
-              >
-                <div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <p className="font-bold text-slate-100">{item.productoNombre}</p>
-                    {item.esConcesion && (
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                        Concesión {item.porcentajeConcesion ?? 0}%
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-slate-400 text-[11px]">
-                    {item.color} · Talle {item.talle}
-                  </p>
-                  <p className="text-emerald-400 font-semibold mt-0.5">
-                    ${Number(item.precioUnitario).toLocaleString()}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg">
-                    <button
-                      onClick={() => modificarCantidad(item.varianteId, -1)}
-                      className="px-2 py-1 text-slate-400 hover:text-white font-bold cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <span className="px-2 font-bold text-white">{item.cantidad}</span>
-                    <button
-                      onClick={() => modificarCantidad(item.varianteId, 1)}
-                      className="px-2 py-1 text-slate-400 hover:text-white font-bold cursor-pointer"
-                    >
-                      +
-                    </button>
+            carritoActual.items.map((item) => {
+              const badgeConc = formatearBadgeItemConcesion(item);
+              return (
+                <div
+                  key={item.varianteId}
+                  className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center text-xs"
+                >
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="font-bold text-slate-100">{item.productoNombre}</p>
+                      {badgeConc && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          {badgeConc}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-400 text-[11px]">
+                      {item.color} · Talle {item.talle}
+                    </p>
+                    <p className="text-emerald-400 font-semibold mt-0.5">
+                      ${Number(item.precioUnitario).toLocaleString()}
+                    </p>
                   </div>
 
-                  <button
-                    onClick={() => modificarCantidad(item.varianteId, -item.cantidad)}
-                    className="text-slate-500 hover:text-rose-400 cursor-pointer p-1"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg">
+                      <button
+                        onClick={() => modificarCantidad(item.varianteId, -1)}
+                        className="px-2 py-1 text-slate-400 hover:text-white font-bold cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="px-2 font-bold text-white">{item.cantidad}</span>
+                      <button
+                        onClick={() => modificarCantidad(item.varianteId, 1)}
+                        className="px-2 py-1 text-slate-400 hover:text-white font-bold cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={() => modificarCantidad(item.varianteId, -item.cantidad)}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer p-1"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

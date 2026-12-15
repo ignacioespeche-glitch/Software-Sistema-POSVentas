@@ -60,7 +60,9 @@ export const CatalogoStockView = () => {
   const [nuevoPrecioVenta, setNuevoPrecioVenta] = useState('');
   const [nuevoEsConcesion, setNuevoEsConcesion] = useState(false);
   const [nuevoProveedorId, setNuevoProveedorId] = useState('');
+  const [nuevoTipoConcesion, setNuevoTipoConcesion] = useState<'porcentaje' | 'monto_fijo'>('porcentaje');
   const [nuevoPorcentajeConcesion, setNuevoPorcentajeConcesion] = useState('70');
+  const [nuevoMontoFijoConcesion, setNuevoMontoFijoConcesion] = useState('');
   const [tallesSeleccionadosIds, setTallesSeleccionadosIds] = useState<string[]>([]);
   const [coloresSeleccionados, setColoresSeleccionados] = useState<string[]>([]);
   const [colorInputModal, setColorInputModal] = useState('');
@@ -75,7 +77,9 @@ export const CatalogoStockView = () => {
   const [editPrecioVenta, setEditPrecioVenta] = useState('');
   const [editEsConcesion, setEditEsConcesion] = useState(false);
   const [editProveedorId, setEditProveedorId] = useState('');
+  const [editTipoConcesion, setEditTipoConcesion] = useState<'porcentaje' | 'monto_fijo'>('porcentaje');
   const [editPorcentajeConcesion, setEditPorcentajeConcesion] = useState('70');
+  const [editMontoFijoConcesion, setEditMontoFijoConcesion] = useState('');
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
 
   // Estados Modal Eliminar Producto
@@ -181,6 +185,14 @@ export const CatalogoStockView = () => {
     }
   };
 
+  const formatearBadgeConcesion = (prod: any) => {
+    if (!prod?.es_concesion) return null;
+    if (prod.tipo_concesion === 'monto_fijo') {
+      return `Concesión $${Number(prod.monto_concesion_fijo || 0).toLocaleString()}`;
+    }
+    return `Concesión ${prod.porcentaje_concesion ?? 0}%`;
+  };
+
   const handleCrearCategoriaRapida = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!empresa?.id || !sucursalEfectivaId || !nuevaCatNombre.trim()) return;
@@ -207,32 +219,6 @@ export const CatalogoStockView = () => {
     await cargarDatosMaestros();
     if (creada) {
       handleCambiarCategoriaModal(creada.id);
-    }
-  };
-
-  const handleSeleccionarProveedorNuevo = (provId: string) => {
-    setNuevoProveedorId(provId);
-    const prov = proveedores.find((p) => p.id === provId);
-    if (prov) {
-      if (prov.es_concesion) {
-        setNuevoEsConcesion(true);
-        setNuevoPorcentajeConcesion(String(prov.porcentaje_defecto ?? 70));
-      } else if (prov.porcentaje_defecto > 0) {
-        setNuevoPorcentajeConcesion(String(prov.porcentaje_defecto));
-      }
-    }
-  };
-
-  const handleSeleccionarProveedorEdit = (provId: string) => {
-    setEditProveedorId(provId);
-    const prov = proveedores.find((p) => p.id === provId);
-    if (prov) {
-      if (prov.es_concesion) {
-        setEditEsConcesion(true);
-        setEditPorcentajeConcesion(String(prov.porcentaje_defecto ?? 70));
-      } else if (prov.porcentaje_defecto > 0) {
-        setEditPorcentajeConcesion(String(prov.porcentaje_defecto));
-      }
     }
   };
 
@@ -352,9 +338,12 @@ export const CatalogoStockView = () => {
 
     const costoNumerico = nuevoCosto.trim() ? parseFloat(nuevoCosto) : 0;
     const ventaNumerica = parseFloat(nuevoPrecioVenta);
-    const pctConcesionNum = nuevoEsConcesion
+    const pctConcesionNum = nuevoEsConcesion && nuevoTipoConcesion === 'porcentaje'
       ? Math.min(100, Math.max(0, parseFloat(nuevoPorcentajeConcesion) || 0))
       : null;
+    const montoFijoNum = nuevoEsConcesion && nuevoTipoConcesion === 'monto_fijo'
+      ? Math.max(0, parseFloat(nuevoMontoFijoConcesion) || 0)
+      : 0;
 
     setCreandoProducto(true);
 
@@ -398,7 +387,9 @@ export const CatalogoStockView = () => {
             precio_venta: ventaNumerica,
             es_concesion: nuevoEsConcesion,
             proveedor_id: nuevoProveedorId || null,
+            tipo_concesion: nuevoTipoConcesion,
             porcentaje_concesion: pctConcesionNum,
+            monto_concesion_fijo: montoFijoNum,
             activo: true
           })
           .select()
@@ -412,7 +403,9 @@ export const CatalogoStockView = () => {
           .update({
             es_concesion: nuevoEsConcesion,
             proveedor_id: nuevoProveedorId || null,
+            tipo_concesion: nuevoTipoConcesion,
             porcentaje_concesion: pctConcesionNum,
+            monto_concesion_fijo: montoFijoNum,
             activo: true
           })
           .eq('id', prodData.id);
@@ -487,7 +480,9 @@ export const CatalogoStockView = () => {
       setNuevoPrecioVenta('');
       setNuevoEsConcesion(false);
       setNuevoProveedorId('');
+      setNuevoTipoConcesion('porcentaje');
       setNuevoPorcentajeConcesion('70');
+      setNuevoMontoFijoConcesion('');
       setColoresSeleccionados([]);
       setColorInputModal('');
       await cargarProductos();
@@ -509,7 +504,11 @@ export const CatalogoStockView = () => {
     setEditPrecioVenta(precios.venta.toString());
     setEditEsConcesion(Boolean(productoSeleccionado.es_concesion));
     setEditProveedorId(productoSeleccionado.proveedor_id || '');
+    setEditTipoConcesion(productoSeleccionado.tipo_concesion === 'monto_fijo' ? 'monto_fijo' : 'porcentaje');
     setEditPorcentajeConcesion(String(productoSeleccionado.porcentaje_concesion ?? 70));
+    setEditMontoFijoConcesion(
+      productoSeleccionado.monto_concesion_fijo ? String(productoSeleccionado.monto_concesion_fijo) : ''
+    );
     setMostrarModalEditar(true);
   };
 
@@ -522,9 +521,12 @@ export const CatalogoStockView = () => {
 
     const costoEditado = editCosto.trim() ? parseFloat(editCosto) : 0;
     const ventaEditada = parseFloat(editPrecioVenta);
-    const pctConcesionEdit = editEsConcesion
+    const pctConcesionEdit = editEsConcesion && editTipoConcesion === 'porcentaje'
       ? Math.min(100, Math.max(0, parseFloat(editPorcentajeConcesion) || 0))
       : null;
+    const montoFijoEdit = editEsConcesion && editTipoConcesion === 'monto_fijo'
+      ? Math.max(0, parseFloat(editMontoFijoConcesion) || 0)
+      : 0;
 
     try {
       const { error: errProd } = await supabase
@@ -534,7 +536,9 @@ export const CatalogoStockView = () => {
           categoria_id: editCategoriaId,
           es_concesion: editEsConcesion,
           proveedor_id: editProveedorId || null,
-          porcentaje_concesion: pctConcesionEdit
+          tipo_concesion: editTipoConcesion,
+          porcentaje_concesion: pctConcesionEdit,
+          monto_concesion_fijo: montoFijoEdit
         })
         .eq('id', productoSeleccionado.id);
 
@@ -819,7 +823,9 @@ export const CatalogoStockView = () => {
                 setColorInputModal('');
                 setNuevoEsConcesion(false);
                 setNuevoProveedorId('');
+                setNuevoTipoConcesion('porcentaje');
                 setNuevoPorcentajeConcesion('70');
+                setNuevoMontoFijoConcesion('');
                 const catInicial = categorias[0]?.id || '';
                 handleCambiarCategoriaModal(catInicial);
               }}
@@ -881,6 +887,7 @@ export const CatalogoStockView = () => {
                 const margen = pSucursal.costo > 0
                   ? Math.round(((pSucursal.venta - pSucursal.costo) / pSucursal.costo) * 100)
                   : null;
+                const badgeConc = formatearBadgeConcesion(prod);
 
                 return (
                   <div
@@ -896,9 +903,9 @@ export const CatalogoStockView = () => {
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <h4 className="font-bold text-white text-xs">{prod.nombre}</h4>
-                          {prod.es_concesion && (
+                          {badgeConc && (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                              Concesión {prod.porcentaje_concesion ?? 0}%
+                              {badgeConc}
                             </span>
                           )}
                         </div>
@@ -944,7 +951,7 @@ export const CatalogoStockView = () => {
 
                   {productoSeleccionado.es_concesion && (
                     <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                      Concesión · {productoSeleccionado.proveedores?.nombre || 'Proveedor'} ({productoSeleccionado.porcentaje_concesion ?? 0}%)
+                      {formatearBadgeConcesion(productoSeleccionado)} · {productoSeleccionado.proveedores?.nombre || 'Proveedor'}
                     </span>
                   )}
 
@@ -952,7 +959,7 @@ export const CatalogoStockView = () => {
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={abrirModalEditar}
-                        title={`Editar precios para ${sucursalEfectivaNombre}`}
+                        title={`Editar precios y concesión para ${sucursalEfectivaNombre}`}
                         className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg transition-colors cursor-pointer"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -1145,42 +1152,82 @@ export const CatalogoStockView = () => {
               </div>
 
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={editEsConcesion}
-                      onChange={(e) => setEditEsConcesion(e.target.checked)}
-                    />
-                    Producto a Concesión
-                  </label>
-                  {editEsConcesion && (
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">% Prov:</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.5"
-                        value={editPorcentajeConcesion}
-                        onChange={(e) => setEditPorcentajeConcesion(e.target.value)}
-                        className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
-                      />
+                <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editEsConcesion}
+                    onChange={(e) => setEditEsConcesion(e.target.checked)}
+                  />
+                  Producto a Concesión
+                </label>
+
+                {editEsConcesion && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditTipoConcesion('porcentaje')}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          editTipoConcesion === 'porcentaje'
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        Porcentaje (%)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditTipoConcesion('monto_fijo')}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          editTipoConcesion === 'monto_fijo'
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        Monto Fijo ($)
+                      </button>
                     </div>
-                  )}
-                </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">
+                        {editTipoConcesion === 'monto_fijo' ? 'Monto concesionante ($):' : '% Concesionante:'}
+                      </span>
+                      {editTipoConcesion === 'monto_fijo' ? (
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Ej. 15000"
+                          value={editMontoFijoConcesion}
+                          onChange={(e) => setEditMontoFijoConcesion(e.target.value)}
+                          className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                        />
+                      ) : (
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={editPorcentajeConcesion}
+                          onChange={(e) => setEditPorcentajeConcesion(e.target.value)}
+                          className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block uppercase font-bold text-slate-400 mb-1">Proveedor / Concesionante</label>
                   <select
                     value={editProveedorId}
-                    onChange={(e) => handleSeleccionarProveedorEdit(e.target.value)}
+                    onChange={(e) => setEditProveedorId(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
                   >
                     <option value="">Sin proveedor asignado</option>
                     {proveedores.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.nombre} {p.es_concesion ? `(Concesión ${p.porcentaje_defecto}%)` : ''}
+                        {p.nombre}
                       </option>
                     ))}
                   </select>
@@ -1351,45 +1398,84 @@ export const CatalogoStockView = () => {
               </div>
 
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={nuevoEsConcesion}
-                      onChange={(e) => setNuevoEsConcesion(e.target.checked)}
-                    />
-                    ¿Es a Concesión?
-                  </label>
+                <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={nuevoEsConcesion}
+                    onChange={(e) => setNuevoEsConcesion(e.target.checked)}
+                  />
+                  ¿Es a Concesión?
+                </label>
 
-                  {nuevoEsConcesion && (
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">% Concesionante:</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.5"
-                        value={nuevoPorcentajeConcesion}
-                        onChange={(e) => setNuevoPorcentajeConcesion(e.target.value)}
-                        className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
-                      />
+                {nuevoEsConcesion && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setNuevoTipoConcesion('porcentaje')}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          nuevoTipoConcesion === 'porcentaje'
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        Porcentaje (%)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNuevoTipoConcesion('monto_fijo')}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          nuevoTipoConcesion === 'monto_fijo'
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        Monto Fijo ($)
+                      </button>
                     </div>
-                  )}
-                </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">
+                        {nuevoTipoConcesion === 'monto_fijo' ? 'Monto concesionante ($):' : '% Concesionante:'}
+                      </span>
+                      {nuevoTipoConcesion === 'monto_fijo' ? (
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Ej. 15000"
+                          value={nuevoMontoFijoConcesion}
+                          onChange={(e) => setNuevoMontoFijoConcesion(e.target.value)}
+                          className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                        />
+                      ) : (
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={nuevoPorcentajeConcesion}
+                          onChange={(e) => setNuevoPorcentajeConcesion(e.target.value)}
+                          className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block uppercase font-bold text-slate-400 mb-1">
-                    Proveedor / Concesionante (autocompleta %)
+                    Proveedor / Concesionante
                   </label>
                   <select
                     value={nuevoProveedorId}
-                    onChange={(e) => handleSeleccionarProveedorNuevo(e.target.value)}
+                    onChange={(e) => setNuevoProveedorId(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
                   >
                     <option value="">Sin proveedor asignado</option>
                     {proveedores.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.nombre} {p.es_concesion ? `(Concesión ${p.porcentaje_defecto}%)` : ''}
+                        {p.nombre}
                       </option>
                     ))}
                   </select>

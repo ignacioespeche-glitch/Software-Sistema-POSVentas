@@ -96,14 +96,13 @@ export const AdminView = () => {
   const [turnosCaja, setTurnosCaja] = useState<any[]>([]);
   const [logsAuditoria, setLogsAuditoria] = useState<any[]>([]);
 
-  // Proveedores & Concesiones (edición en el mismo renglón)
+  // Proveedores & Concesiones (edición en el mismo renglón, sin % fijo en proveedor)
   const [proveedores, setProveedores] = useState<ProveedorItem[]>([]);
   const [liquidaciones, setLiquidaciones] = useState<any[]>([]);
   const [provNombre, setProvNombre] = useState('');
   const [provWhatsapp, setProvWhatsapp] = useState('');
   const [provAlias, setProvAlias] = useState('');
   const [provEsConcesion, setProvEsConcesion] = useState(true);
-  const [provPorcentaje, setProvPorcentaje] = useState('70');
   const [guardandoProv, setGuardandoProv] = useState(false);
 
   const [filaEditandoId, setFilaEditandoId] = useState<string | null>(null);
@@ -111,7 +110,6 @@ export const AdminView = () => {
   const [filaWhatsapp, setFilaWhatsapp] = useState('');
   const [filaAlias, setFilaAlias] = useState('');
   const [filaEsConcesion, setFilaEsConcesion] = useState(false);
-  const [filaPorcentaje, setFilaPorcentaje] = useState('0');
   const [guardandoFilaId, setGuardandoFilaId] = useState<string | null>(null);
 
   // Accesos rápidos configurables de la barra superior (máximo 3)
@@ -313,6 +311,8 @@ export const AdminView = () => {
           costo_unitario_historico,
           subtotal_linea,
           es_concesion,
+          tipo_concesion,
+          monto_concesion_fijo,
           proveedor_id,
           porcentaje_concesion,
           monto_concesion,
@@ -320,7 +320,7 @@ export const AdminView = () => {
           variantes (
             color,
             talles_catalogo (etiqueta),
-            productos (nombre, es_concesion, proveedor_id, porcentaje_concesion)
+            productos (nombre, es_concesion, tipo_concesion, monto_concesion_fijo, proveedor_id, porcentaje_concesion)
           )
         )
       `)
@@ -339,7 +339,7 @@ export const AdminView = () => {
 
     let queryDetalles = supabase
       .from('ventas_detalle')
-      .select('*, ventas!inner(empresa_id, sucursal_id, created_at, estado), variantes (productos (nombre, precio_costo, precio_venta, es_concesion, proveedor_id, porcentaje_concesion))')
+      .select('*, ventas!inner(empresa_id, sucursal_id, created_at, estado), variantes (productos (nombre, precio_costo, precio_venta, es_concesion, tipo_concesion, monto_concesion_fijo, proveedor_id, porcentaje_concesion))')
       .eq('ventas.estado', 'completada');
 
     if (empresaIdEfectivo) {
@@ -362,6 +362,8 @@ export const AdminView = () => {
         precio_costo,
         precio_venta,
         es_concesion,
+        tipo_concesion,
+        monto_concesion_fijo,
         proveedor_id,
         porcentaje_concesion,
         variantes (
@@ -478,8 +480,6 @@ export const AdminView = () => {
     if (!empresaIdEfectivo || !provNombre.trim()) return;
 
     setGuardandoProv(true);
-    const limpioPct = provPorcentaje.replace(',', '.').replace(/[^\d.]/g, '');
-    const pctNum = provEsConcesion ? Math.min(100, Math.max(0, parseFloat(limpioPct) || 0)) : 0;
 
     const { error } = await supabase.from('proveedores').insert({
       empresa_id: empresaIdEfectivo,
@@ -487,7 +487,7 @@ export const AdminView = () => {
       telefono_whatsapp: provWhatsapp.trim() || null,
       alias_cbu: provAlias.trim() || null,
       es_concesion: provEsConcesion,
-      porcentaje_defecto: pctNum,
+      porcentaje_defecto: 0,
       activo: true
     });
 
@@ -502,7 +502,6 @@ export const AdminView = () => {
     setProvWhatsapp('');
     setProvAlias('');
     setProvEsConcesion(true);
-    setProvPorcentaje('70');
     await cargarDatosAdmin();
   };
 
@@ -512,7 +511,6 @@ export const AdminView = () => {
     setFilaWhatsapp(prov.telefono_whatsapp || '');
     setFilaAlias(prov.alias_cbu || '');
     setFilaEsConcesion(Boolean(prov.es_concesion));
-    setFilaPorcentaje(String(prov.porcentaje_defecto ?? 0));
   };
 
   const cancelarEdicionEnFila = () => {
@@ -526,8 +524,6 @@ export const AdminView = () => {
     }
 
     setGuardandoFilaId(provId);
-    const limpioPct = filaPorcentaje.replace(',', '.').replace(/[^\d.]/g, '');
-    const pctNum = filaEsConcesion ? Math.min(100, Math.max(0, parseFloat(limpioPct) || 0)) : 0;
 
     const { error } = await supabase
       .from('proveedores')
@@ -535,8 +531,7 @@ export const AdminView = () => {
         nombre: filaNombre.trim(),
         telefono_whatsapp: filaWhatsapp.trim() || null,
         alias_cbu: filaAlias.trim() || null,
-        es_concesion: filaEsConcesion,
-        porcentaje_defecto: pctNum
+        es_concesion: filaEsConcesion
       })
       .eq('id', provId);
 
@@ -575,14 +570,23 @@ export const AdminView = () => {
         const provIdDet = d.proveedor_id || prod?.proveedor_id;
         if (esConc && provIdDet === prov.id) {
           const subtotalLinea = Number(d.subtotal_linea || 0);
-          const pct = Number(d.porcentaje_concesion ?? prod?.porcentaje_concesion ?? prov.porcentaje_defecto ?? 0);
-          const calcConc = d.monto_concesion !== null && d.monto_concesion !== undefined && Number(d.monto_concesion) > 0
-            ? Number(d.monto_concesion)
-            : (subtotalLinea * pct) / 100;
+          const cant = Number(d.cantidad || 0);
+          const tipoConc = d.tipo_concesion || prod?.tipo_concesion || 'porcentaje';
+          let calcConc = 0;
+
+          if (d.monto_concesion !== null && d.monto_concesion !== undefined && Number(d.monto_concesion) > 0) {
+            calcConc = Number(d.monto_concesion);
+          } else if (tipoConc === 'monto_fijo') {
+            const fijo = Number(d.monto_concesion_fijo ?? prod?.monto_concesion_fijo ?? 0);
+            calcConc = fijo * cant;
+          } else {
+            const pct = Number(d.porcentaje_concesion ?? prod?.porcentaje_concesion ?? 0);
+            calcConc = (subtotalLinea * pct) / 100;
+          }
 
           brutoVendido += subtotalLinea;
           montoConcesionAcumulado += calcConc;
-          unidadesVendidas += Number(d.cantidad || 0);
+          unidadesVendidas += cant;
         }
       });
 
@@ -647,7 +651,7 @@ export const AdminView = () => {
       `Hola ${item.proveedor.nombre}! Te compartimos el detalle de ventas en concesión de *${empresa?.nombre || 'GEMI'}*:`,
       `• Unidades vendidas: ${item.unidadesVendidas}`,
       `• Total vendido: $${Math.round(item.brutoVendido).toLocaleString('es-AR')}`,
-      `• Monto correspondiente (${item.proveedor.porcentaje_defecto}%): $${Math.round(item.montoConcesionAcumulado).toLocaleString('es-AR')}`,
+      `• Correspondiente a concesión: $${Math.round(item.montoConcesionAcumulado).toLocaleString('es-AR')}`,
       `• Saldo pendiente a liquidar: $${Math.round(item.saldoPendiente).toLocaleString('es-AR')}`,
       item.proveedor.alias_cbu ? `• Alias / CBU registrado: ${item.proveedor.alias_cbu}` : null
     ]
@@ -1019,12 +1023,6 @@ export const AdminView = () => {
   const gananciaBruta = Math.max(0, facturadoDetalles - costoTotalHistorico);
   const margenPromedio = facturadoDetalles > 0 ? (gananciaBruta / facturadoDetalles) * 100 : 0;
 
-  const pagosPorMetodo: { [key: string]: number } = {};
-  ventasValidas.forEach((v) => {
-    const met = v.metodo_pago;
-    pagosPorMetodo[met] = (pagosPorMetodo[met] || 0) + Number(v.total_final);
-  });
-
   const heatmapMatriz: { [key: string]: number } = {};
   ventasValidas.forEach((v) => {
     const d = new Date(v.created_at);
@@ -1196,14 +1194,14 @@ export const AdminView = () => {
               Proveedores & Productos a Concesión
             </h2>
             <p className="text-xs text-slate-400">
-              Cargá proveedores, escribí el <strong>% a liquidar al concesionante</strong> directamente y tocá el lápiz en cada renglón para editarlo ahí mismo.
+              Cargá proveedores y definí el <strong>porcentaje (%) o monto fijo ($)</strong> directamente en cada prenda desde <strong>Tus Prendas</strong>.
             </p>
           </div>
         </div>
 
         <form
           onSubmit={handleCrearProveedor}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
         >
           <div className="lg:col-span-2">
             <label className="block uppercase font-bold text-slate-400 mb-1">Nombre / Marca Proveedor *</label>
@@ -1239,19 +1237,6 @@ export const AdminView = () => {
             />
           </div>
 
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">% Concesionante</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="Ej. 70"
-              disabled={!provEsConcesion}
-              value={provPorcentaje}
-              onChange={(e) => setProvPorcentaje(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 disabled:opacity-40 rounded-lg px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
               <input
@@ -1279,7 +1264,6 @@ export const AdminView = () => {
               <tr>
                 <th className="px-4 py-3">Proveedor</th>
                 <th className="px-3 py-3">Modalidad</th>
-                <th className="px-3 py-3 text-center">% Concesionante</th>
                 <th className="px-3 py-3">WhatsApp / Alias</th>
                 <th className="px-3 py-3 text-right">Acciones</th>
               </tr>
@@ -1287,8 +1271,8 @@ export const AdminView = () => {
             <tbody className="divide-y divide-slate-800">
               {proveedores.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-5 text-slate-500">
-                    Todavía no cargaste proveedores. Agregá uno arriba para autocompletar concesiones en Catálogo.
+                  <td colSpan={4} className="text-center py-5 text-slate-500">
+                    Todavía no cargaste proveedores. Agregá uno arriba para asignar concesiones en cada prenda.
                   </td>
                 </tr>
               ) : (
@@ -1322,29 +1306,12 @@ export const AdminView = () => {
                           </label>
                         ) : p.es_concesion ? (
                           <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[10px] uppercase">
-                            Concesión
+                            Concesión (por prenda)
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px] uppercase">
                             Proveedor General
                           </span>
-                        )}
-                      </td>
-
-                      <td className="px-3 py-2.5 text-center font-mono font-bold text-sky-400">
-                        {editandoEstaFila ? (
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            disabled={!filaEsConcesion}
-                            value={filaPorcentaje}
-                            onChange={(e) => setFilaPorcentaje(e.target.value)}
-                            className="w-20 mx-auto bg-slate-950 border border-sky-500 disabled:opacity-40 rounded-lg px-2 py-1 text-center text-xs text-white font-mono font-bold focus:outline-none"
-                          />
-                        ) : p.es_concesion ? (
-                          `${p.porcentaje_defecto}%`
-                        ) : (
-                          '-'
                         )}
                       </td>
 
@@ -1447,10 +1414,7 @@ export const AdminView = () => {
                     return (
                       <tr key={item.proveedor.id} className="hover:bg-slate-800/30">
                         <td className="px-4 py-2.5 font-bold text-white">
-                          {item.proveedor.nombre}{' '}
-                          <span className="text-[10px] font-mono text-slate-400">
-                            ({item.proveedor.porcentaje_defecto}%)
-                          </span>
+                          {item.proveedor.nombre}
                         </td>
                         <td className="px-3 py-2.5 text-center font-mono text-slate-200">
                           {item.unidadesVendidas}
@@ -1493,6 +1457,7 @@ export const AdminView = () => {
         )}
       </div>
 
+      {/* Resto de secciones de AdminView sin cambios */}
       {/* Accesos Directos de la Barra Superior (Máximo 3 elegibles + 2 fijos) */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
