@@ -130,6 +130,7 @@ export const AdminView = () => {
   const [userRolTemp, setUserRolTemp] = useState<string>('vendedor');
   const [userTelTemp, setUserTelTemp] = useState<string>('');
   const [guardandoUserId, setGuardandoUserId] = useState<string | null>(null);
+  const [eliminandoUserId, setEliminandoUserId] = useState<string | null>(null);
 
   const [nuevoEmpNombre, setNuevoEmpNombre] = useState<string>('');
   const [nuevoEmpApellido, setNuevoEmpApellido] = useState<string>('');
@@ -889,6 +890,63 @@ export const AdminView = () => {
     }
 
     setEditandoUserId(null);
+    await cargarDatosAdmin();
+  };
+
+  const handleEliminarUsuario = async (u: any) => {
+    if (!esAdmin) return;
+    if (u.id === perfil?.id) {
+      alert('No podés eliminar tu propio usuario.');
+      return;
+    }
+
+    const nombreCompleto =
+      `${u.nombre || ''} ${u.apellido || ''}`.trim() || u.email || 'este integrante';
+    const ok = window.confirm(
+      `¿Seguro que querés eliminar a "${nombreCompleto}"? Esta acción quitará su acceso al sistema.`
+    );
+    if (!ok) return;
+
+    setEliminandoUserId(u.id);
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
+
+    await supabase.from('tareas_equipo').delete().eq('responsable_id', u.id);
+
+    const { error } = await supabase.from('perfiles').delete().eq('id', u.id);
+
+    if (error) {
+      const { error: errBaja } = await supabase
+        .from('perfiles')
+        .update({
+          activo: false,
+          empresa_id: null,
+          sucursal_id: null
+        })
+        .eq('id', u.id);
+
+      setEliminandoUserId(null);
+      if (errBaja) {
+        alert('No se pudo eliminar el integrante: ' + errBaja.message);
+        return;
+      }
+    } else {
+      setEliminandoUserId(null);
+    }
+
+    if (empresaIdEfectivo) {
+      await registrarAuditoria({
+        empresaId: empresaIdEfectivo,
+        usuarioId: perfil?.id,
+        usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+        accion: 'PERSONAL_ELIMINADO',
+        detalle: `Se eliminó a ${nombreCompleto} (${u.email || u.id}).`
+      });
+    }
+
+    if (editandoUserId === u.id) {
+      setEditandoUserId(null);
+    }
+
     await cargarDatosAdmin();
   };
 
@@ -2644,6 +2702,18 @@ export const AdminView = () => {
                                   Aprobar Cuenta
                                 </button>
                               )}
+
+                              {u.id !== perfil?.id && (
+                                <button
+                                  type="button"
+                                  disabled={eliminandoUserId === u.id}
+                                  onClick={() => handleEliminarUsuario(u)}
+                                  className="p-1.5 bg-slate-800 hover:bg-rose-600 disabled:opacity-50 text-rose-400 hover:text-white rounded-lg cursor-pointer transition-colors"
+                                  title="Eliminar integrante"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -2776,7 +2846,7 @@ export const AdminView = () => {
                 </p>
                 {(contextoTicketAudit.reservaCercana.reservas_detalle || []).map((rd: any, rIdx: number) => (
                   <p key={rIdx} className="text-slate-300">
-- {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                    - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                     {rd.variantes?.talles_catalogo?.etiqueta || ''})
                   </p>
                 ))}
