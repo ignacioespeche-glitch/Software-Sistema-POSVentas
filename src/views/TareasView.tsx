@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { 
-  CheckSquare, 
-  MessageSquare, 
-  Plus, 
-  User, 
+import {
+  CheckSquare,
+  MessageSquare,
+  Plus,
+  User,
   Calendar,
   Pencil,
   Trash2,
@@ -48,6 +48,11 @@ const esTareaDeGemiAi = (descripcion?: string | null) => {
 
 export const TareasView = () => {
   const { perfil, empresa, sucursalActiva } = useAuth();
+  const puedeAsignarTareas =
+    perfil?.rol === 'admin' ||
+    perfil?.rol === 'encargado' ||
+    Boolean((perfil as any)?.es_superadmin);
+
   const [tabActiva, setTabActiva] = useState<'tareas' | 'novedades'>('tareas');
   const [tareas, setTareas] = useState<any[]>([]);
   const [novedades, setNovedades] = useState<any[]>([]);
@@ -81,9 +86,11 @@ export const TareasView = () => {
   useEffect(() => {
     if (empresa?.id) {
       cargarDatos();
-      cargarEquipo();
+      if (puedeAsignarTareas) {
+        cargarEquipo();
+      }
     }
-  }, [empresa?.id]);
+  }, [empresa?.id, puedeAsignarTareas]);
 
   const cargarEquipo = async () => {
     const { data } = await supabase
@@ -142,6 +149,7 @@ export const TareasView = () => {
   };
 
   const abrirModalNuevaTarea = () => {
+    if (!puedeAsignarTareas) return;
     setTareaEditandoId(null);
     setTituloTarea('');
     setDescTarea('');
@@ -152,6 +160,7 @@ export const TareasView = () => {
   };
 
   const abrirModalEditarTarea = (tarea: any) => {
+    if (!puedeAsignarTareas) return;
     setTareaEditandoId(tarea.id);
     setTituloTarea(tarea.titulo || '');
     setDescTarea(tarea.descripcion || '');
@@ -163,7 +172,7 @@ export const TareasView = () => {
 
   const handleGuardarTarea = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!perfil || !empresa) return;
+    if (!perfil || !empresa || !puedeAsignarTareas) return;
 
     const idDestino = responsableId || perfil.id;
     const personaDestino = equipo.find((m) => m.id === idDestino);
@@ -225,6 +234,7 @@ export const TareasView = () => {
   };
 
   const eliminarTarea = async (id: string) => {
+    if (!puedeAsignarTareas) return;
     if (!confirm('¿Eliminar esta tarea?')) return;
     await supabase.from('tareas_equipo').delete().eq('id', id);
     cargarDatos();
@@ -232,7 +242,7 @@ export const TareasView = () => {
 
   const handleCrearPub = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!perfil || !empresa) return;
+    if (!perfil || !empresa || !puedeAsignarTareas) return;
 
     await supabase.from('publicaciones_equipo').insert({
       empresa_id: empresa.id,
@@ -266,19 +276,22 @@ export const TareasView = () => {
             Coordinación y Tareas Internas
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Canal de novedades, entregables de marketing y tareas operativas de {empresa?.nombre}.
+            {puedeAsignarTareas
+              ? `Asigná y coordiná tareas del equipo y novedades de ${empresa?.nombre}.`
+              : `Consultá y completá tus tareas asignadas y novedades de ${empresa?.nombre}.`}
           </p>
         </div>
 
         <div className="flex gap-2">
-          {tabActiva === 'tareas' ? (
+          {puedeAsignarTareas && tabActiva === 'tareas' && (
             <button
               onClick={abrirModalNuevaTarea}
               className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Nueva Tarea
             </button>
-          ) : (
+          )}
+          {puedeAsignarTareas && tabActiva === 'novedades' && (
             <button
               onClick={() => setMostrarModalPub(true)}
               className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -290,7 +303,7 @@ export const TareasView = () => {
       </div>
 
       {/* Banner de Aviso por WhatsApp */}
-      {avisoWhatsapp && (
+      {puedeAsignarTareas && avisoWhatsapp && (
         <div className="bg-emerald-950/50 border border-emerald-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 shrink-0">
@@ -376,7 +389,7 @@ export const TareasView = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {(['pendiente', 'en_proceso', 'completada'] as const).map((colEstado) => {
             const tareasCol = tareas.filter((t) => t.estado === colEstado);
-            const tituloCol = 
+            const tituloCol =
               colEstado === 'pendiente' ? 'Por Hacer' :
               colEstado === 'en_proceso' ? 'En Progreso' : 'Completadas';
 
@@ -424,7 +437,7 @@ export const TareasView = () => {
                               }`}>
                                 {tarea.prioridad}
                               </span>
-                              {telResponsable && colEstado !== 'completada' && (
+                              {puedeAsignarTareas && telResponsable && colEstado !== 'completada' && (
                                 <a
                                   href={construirLinkWhatsappTarea({
                                     responsableNombre: tarea.perfiles?.nombre || 'Equipo',
@@ -442,22 +455,26 @@ export const TareasView = () => {
                                   <MessageCircle className="w-3 h-3" />
                                 </a>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => abrirModalEditarTarea(tarea)}
-                                title="Editar tarea o fecha"
-                                className="p-1 text-slate-400 hover:text-sky-400 rounded hover:bg-slate-900 cursor-pointer"
-                              >
-                                <Pencil className="w-3 h-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => eliminarTarea(tarea.id)}
-                                title="Eliminar tarea"
-                                className="p-1 text-slate-500 hover:text-rose-400 rounded hover:bg-slate-900 cursor-pointer"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                              {puedeAsignarTareas && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirModalEditarTarea(tarea)}
+                                    title="Editar tarea o fecha"
+                                    className="p-1 text-slate-400 hover:text-sky-400 rounded hover:bg-slate-900 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => eliminarTarea(tarea.id)}
+                                    title="Eliminar tarea"
+                                    className="p-1 text-slate-500 hover:text-rose-400 rounded hover:bg-slate-900 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </div>
 
@@ -493,15 +510,22 @@ export const TareasView = () => {
                               <User className="w-3 h-3 text-sky-400" />
                               {tarea.perfiles?.nombre || 'Sin asignar'}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => abrirModalEditarTarea(tarea)}
-                              title="Clic para cambiar fecha límite"
-                              className="flex items-center gap-1 text-slate-300 hover:text-sky-400 cursor-pointer font-mono"
-                            >
-                              <Calendar className="w-3 h-3 text-sky-400" />
-                              {tarea.fecha_limite ? formatearFechaAR(tarea.fecha_limite) : 'Sin fecha'}
-                            </button>
+                            {puedeAsignarTareas ? (
+                              <button
+                                type="button"
+                                onClick={() => abrirModalEditarTarea(tarea)}
+                                title="Clic para cambiar fecha límite"
+                                className="flex items-center gap-1 text-slate-300 hover:text-sky-400 cursor-pointer font-mono"
+                              >
+                                <Calendar className="w-3 h-3 text-sky-400" />
+                                {tarea.fecha_limite ? formatearFechaAR(tarea.fecha_limite) : 'Sin fecha'}
+                              </button>
+                            ) : (
+                              <span className="flex items-center gap-1 text-slate-400 font-mono">
+                                <Calendar className="w-3 h-3 text-sky-400" />
+                                {tarea.fecha_limite ? formatearFechaAR(tarea.fecha_limite) : 'Sin fecha'}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex justify-end gap-1.5 pt-1">
@@ -573,7 +597,7 @@ export const TareasView = () => {
       )}
 
       {/* Modal Crear / Editar Tarea */}
-      {mostrarModalTarea && (
+      {mostrarModalTarea && puedeAsignarTareas && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <form onSubmit={handleGuardarTarea} className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
@@ -588,7 +612,7 @@ export const TareasView = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            
+
             <div>
               <label className="block text-[11px] uppercase font-bold text-slate-400 mb-1">Título de la Tarea</label>
               <input
@@ -713,11 +737,11 @@ export const TareasView = () => {
       )}
 
       {/* Modal Nueva Publicación */}
-      {mostrarModalPub && (
+      {mostrarModalPub && puedeAsignarTareas && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <form onSubmit={handleCrearPub} className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <h3 className="text-sm font-black text-white uppercase tracking-wider">Publicar Novedad o Campaña</h3>
-            
+
             <div>
               <label className="block text-[11px] uppercase font-bold text-slate-400 mb-1">Título</label>
               <input

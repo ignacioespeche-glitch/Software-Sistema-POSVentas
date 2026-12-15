@@ -35,7 +35,7 @@ export interface Perfil {
   empresa_id: string;
   nombre: string;
   apellido?: string;
-  rol: 'admin' | 'vendedor';
+  rol: 'admin' | 'encargado' | 'vendedor';
   sucursal_id?: string;
   activo: boolean;
   created_at: string;

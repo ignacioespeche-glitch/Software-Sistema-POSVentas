@@ -83,6 +83,8 @@ interface ProveedorItem {
 
 export const AdminView = () => {
   const { perfil, empresa } = useAuth();
+  const esAdmin = perfil?.rol === 'admin' || Boolean((perfil as any)?.es_superadmin);
+  const esEncargado = perfil?.rol === 'encargado';
 
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<string>('todas');
@@ -157,10 +159,19 @@ export const AdminView = () => {
   const [anulandoVenta, setAnulandoVenta] = useState<boolean>(false);
 
   useEffect(() => {
-    cargarDatosAdmin();
-  }, [filtroSucursal, empresa?.id]);
+    if (esEncargado && perfil?.sucursal_id && filtroSucursal === 'todas') {
+      setFiltroSucursal(perfil.sucursal_id);
+    }
+  }, [esEncargado, perfil?.sucursal_id, filtroSucursal]);
 
   useEffect(() => {
+    if (esAdmin || esEncargado) {
+      cargarDatosAdmin();
+    }
+  }, [filtroSucursal, empresa?.id, esAdmin, esEncargado]);
+
+  useEffect(() => {
+    if (!esAdmin) return;
     const params = new URLSearchParams(window.location.search);
     const codeTn = params.get('code');
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
@@ -180,109 +191,10 @@ export const AdminView = () => {
           }
         });
     }
-  }, [empresa?.id, perfil?.empresa_id]);
+  }, [empresa?.id, perfil?.empresa_id, esAdmin]);
 
   const cargarDatosAdmin = async () => {
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
-
-    if (empresaIdEfectivo) {
-      const { data: empData } = await supabase
-        .from('empresas')
-        .select('max_descuento_vendedor_pct, pin_autorizacion_admin, accesos_rapidos')
-        .eq('id', empresaIdEfectivo)
-        .single();
-
-      if (empData) {
-        setMaxDescuentoPct(Number(empData.max_descuento_vendedor_pct ?? 10));
-        setPinAdmin(empData.pin_autorizacion_admin || '1234');
-        if (Array.isArray(empData.accesos_rapidos) && empData.accesos_rapidos.length > 0) {
-          setAccesosRapidos(empData.accesos_rapidos.slice(0, 3));
-        } else {
-          try {
-            const rawLocal =
-              localStorage.getItem(`gemi_accesos_directos_${empresaIdEfectivo}`) ||
-              localStorage.getItem('gemi_accesos_directos');
-            if (rawLocal) {
-              const rutas = JSON.parse(rawLocal) as string[];
-              const ids = rutas
-                .map((r) => Object.entries(RUTA_POR_ACCESO).find(([, path]) => path === r)?.[0] || r)
-                .filter(Boolean)
-                .slice(0, 3);
-              if (ids.length > 0) setAccesosRapidos(ids);
-            }
-          } catch {
-            // Ignorar error de parseo
-          }
-        }
-      }
-
-      const [resProvs, resLiqs] = await Promise.all([
-        supabase
-          .from('proveedores')
-          .select('*')
-          .eq('empresa_id', empresaIdEfectivo)
-          .eq('activo', true)
-          .order('nombre'),
-        supabase
-          .from('liquidaciones_concesion')
-          .select('*')
-          .eq('empresa_id', empresaIdEfectivo)
-      ]);
-
-      if (resProvs.data) setProveedores(resProvs.data as ProveedorItem[]);
-      if (resLiqs.data) setLiquidaciones(resLiqs.data);
-
-      let { data: integData } = await supabase
-        .from('integraciones_ecommerce')
-        .select('*')
-        .eq('empresa_id', empresaIdEfectivo)
-        .maybeSingle();
-
-      if (!integData) {
-        const { data: nuevaInteg } = await supabase
-          .from('integraciones_ecommerce')
-          .insert({ empresa_id: empresaIdEfectivo })
-          .select()
-          .single();
-        integData = nuevaInteg;
-      }
-      if (integData) setIntegracion(integData as IntegracionEcommerce);
-
-      const { data: logsData } = await supabase
-        .from('auditoria_logs')
-        .select('*')
-        .eq('empresa_id', empresaIdEfectivo)
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (logsData) setLogsAuditoria(logsData);
-
-      let queryReservas = supabase
-        .from('reservas')
-        .select(`
-          *,
-          clientes (nombre, telefono_whatsapp),
-          reservas_detalle (
-            cantidad,
-            precio_unitario,
-            variantes (
-              color,
-              talles_catalogo (etiqueta),
-              productos (nombre)
-            )
-          )
-        `)
-        .eq('empresa_id', empresaIdEfectivo)
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (filtroSucursal !== 'todas') {
-        queryReservas = queryReservas.eq('sucursal_id', filtroSucursal);
-      }
-
-      const { data: resData } = await queryReservas;
-      if (resData) setReservasAdmin(resData);
-    }
 
     let querySucs = supabase.from('sucursales').select('*').order('nombre');
     if (empresaIdEfectivo) {
@@ -383,18 +295,6 @@ export const AdminView = () => {
     const { data: prodsStock } = await queryProds;
     if (prodsStock) setProductosConStock(prodsStock);
 
-    let queryUsers = supabase
-      .from('perfiles')
-      .select('*, sucursales (nombre)')
-      .order('created_at', { ascending: false });
-
-    if (empresaIdEfectivo) {
-      queryUsers = queryUsers.eq('empresa_id', empresaIdEfectivo);
-    }
-
-    const { data: usersData } = await queryUsers;
-    if (usersData) setUsuarios(usersData);
-
     let queryTraspasos = supabase
       .from('traspasos')
       .select(`
@@ -453,7 +353,132 @@ export const AdminView = () => {
 
     const { data: turnosData } = await queryTurnos;
     if (turnosData) setTurnosCaja(turnosData);
+
+    // Datos exclusivos de Admin
+    if (esAdmin && empresaIdEfectivo) {
+      const { data: empData } = await supabase
+        .from('empresas')
+        .select('max_descuento_vendedor_pct, pin_autorizacion_admin, accesos_rapidos')
+        .eq('id', empresaIdEfectivo)
+        .single();
+
+      if (empData) {
+        setMaxDescuentoPct(Number(empData.max_descuento_vendedor_pct ?? 10));
+        setPinAdmin(empData.pin_autorizacion_admin || '1234');
+        if (Array.isArray(empData.accesos_rapidos) && empData.accesos_rapidos.length > 0) {
+          setAccesosRapidos(empData.accesos_rapidos.slice(0, 3));
+        } else {
+          try {
+            const rawLocal =
+              localStorage.getItem(`gemi_accesos_directos_${empresaIdEfectivo}`) ||
+              localStorage.getItem('gemi_accesos_directos');
+            if (rawLocal) {
+              const rutas = JSON.parse(rawLocal) as string[];
+              const ids = rutas
+                .map((r) => Object.entries(RUTA_POR_ACCESO).find(([, path]) => path === r)?.[0] || r)
+                .filter(Boolean)
+                .slice(0, 3);
+              if (ids.length > 0) setAccesosRapidos(ids);
+            }
+          } catch {
+            // Ignorar error de parseo
+          }
+        }
+      }
+
+      const [resProvs, resLiqs] = await Promise.all([
+        supabase
+          .from('proveedores')
+          .select('*')
+          .eq('empresa_id', empresaIdEfectivo)
+          .eq('activo', true)
+          .order('nombre'),
+        supabase
+          .from('liquidaciones_concesion')
+          .select('*')
+          .eq('empresa_id', empresaIdEfectivo)
+      ]);
+
+      if (resProvs.data) setProveedores(resProvs.data as ProveedorItem[]);
+      if (resLiqs.data) setLiquidaciones(resLiqs.data);
+
+      let { data: integData } = await supabase
+        .from('integraciones_ecommerce')
+        .select('*')
+        .eq('empresa_id', empresaIdEfectivo)
+        .maybeSingle();
+
+      if (!integData) {
+        const { data: nuevaInteg } = await supabase
+          .from('integraciones_ecommerce')
+          .insert({ empresa_id: empresaIdEfectivo })
+          .select()
+          .single();
+        integData = nuevaInteg;
+      }
+      if (integData) setIntegracion(integData as IntegracionEcommerce);
+
+      const { data: logsData } = await supabase
+        .from('auditoria_logs')
+        .select('*')
+        .eq('empresa_id', empresaIdEfectivo)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      if (logsData) setLogsAuditoria(logsData);
+
+      let queryReservas = supabase
+        .from('reservas')
+        .select(`
+          *,
+          clientes (nombre, telefono_whatsapp),
+          reservas_detalle (
+            cantidad,
+            precio_unitario,
+            variantes (
+              color,
+              talles_catalogo (etiqueta),
+              productos (nombre)
+            )
+          )
+        `)
+        .eq('empresa_id', empresaIdEfectivo)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      if (filtroSucursal !== 'todas') {
+        queryReservas = queryReservas.eq('sucursal_id', filtroSucursal);
+      }
+
+      const { data: resData } = await queryReservas;
+      if (resData) setReservasAdmin(resData);
+
+      let queryUsers = supabase
+        .from('perfiles')
+        .select('*, sucursales (nombre)')
+        .order('created_at', { ascending: false });
+
+      if (empresaIdEfectivo) {
+        queryUsers = queryUsers.eq('empresa_id', empresaIdEfectivo);
+      }
+
+      const { data: usersData } = await queryUsers;
+      if (usersData) setUsuarios(usersData);
+    }
   };
+
+  if (!esAdmin && !esEncargado) {
+    return (
+      <div className="max-w-3xl mx-auto p-6">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center space-y-2">
+          <h2 className="text-base font-black uppercase text-white">Acceso Restringido</h2>
+          <p className="text-xs text-slate-400">
+            Esta sección está habilitada únicamente para Administradores y Encargados.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const obtenerContextoAuditoriaTicket = (ticket: any) => {
     const tMs = new Date(ticket.created_at).getTime();
@@ -476,6 +501,7 @@ export const AdminView = () => {
 
   const handleCrearProveedor = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!esAdmin) return;
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
     if (!empresaIdEfectivo || !provNombre.trim()) return;
 
@@ -518,8 +544,8 @@ export const AdminView = () => {
   };
 
   const handleGuardarEdicionEnFila = async (provId: string) => {
-    if (!filaNombre.trim()) {
-      alert('El nombre del proveedor no puede estar vacío.');
+    if (!esAdmin || !filaNombre.trim()) {
+      if (!filaNombre.trim()) alert('El nombre del proveedor no puede estar vacío.');
       return;
     }
 
@@ -547,6 +573,7 @@ export const AdminView = () => {
   };
 
   const handleEliminarProveedor = async (prov: ProveedorItem) => {
+    if (!esAdmin) return;
     if (!confirm(`¿Dar de baja al proveedor "${prov.nombre}"?`)) return;
     const { error } = await supabase.from('proveedores').update({ activo: false }).eq('id', prov.id);
     if (error) {
@@ -612,6 +639,7 @@ export const AdminView = () => {
   );
 
   const handleLiquidarProveedor = async (item: (typeof resumenConcesiones)[number]) => {
+    if (!esAdmin) return;
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
     if (!empresaIdEfectivo || item.saldoPendiente <= 0) return;
 
@@ -911,7 +939,7 @@ export const AdminView = () => {
   };
 
   const handleGuardarMetodoPago = async () => {
-    if (!ventaSeleccionada || !nuevoMetodoPago) return;
+    if (!esAdmin || !ventaSeleccionada || !nuevoMetodoPago) return;
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
     const metodoAnterior = ventaSeleccionada.metodo_pago;
 
@@ -940,7 +968,7 @@ export const AdminView = () => {
   };
 
   const handleAnularVenta = async () => {
-    if (!ventaSeleccionada || ventaSeleccionada.estado === 'anulada') return;
+    if (!esAdmin || !ventaSeleccionada || ventaSeleccionada.estado === 'anulada') return;
     const confirmar = window.confirm(
       `¿Confirmás ANULAR este ticket por $${Number(ventaSeleccionada.total_final).toLocaleString()}? Se devolverá el stock automáticamente a ${ventaSeleccionada.sucursales?.nombre}.`
     );
@@ -1121,10 +1149,12 @@ export const AdminView = () => {
         <div>
           <h1 className="text-2xl font-black uppercase tracking-wide text-white flex items-center gap-2">
             <BarChart3 className="w-6 h-6 text-sky-400" />
-            Panel Ejecutivo & Métricas de Marca
+            {esAdmin ? 'Panel Ejecutivo & Métricas de Marca' : 'Panel de Encargado'}
           </h1>
           <p className="text-sm text-slate-400">
-            Control consolidado de facturación, rentabilidad, concesiones y asignación de personal.
+            {esAdmin
+              ? 'Control consolidado de facturación, rentabilidad, concesiones y asignación de personal.'
+              : 'Auditoría operativa de caja, ventas, traspasos, histórico, mapa de calor y stock.'}
           </p>
         </div>
 
@@ -1135,542 +1165,547 @@ export const AdminView = () => {
             onChange={(e) => setFiltroSucursal(e.target.value)}
             className="bg-transparent text-white font-bold focus:outline-none cursor-pointer"
           >
-            <option value="todas" className="bg-slate-900">Todas (Marca Consolidada)</option>
-            {sucursales.map((s) => (
-              <option key={s.id} value={s.id} className="bg-slate-900">{s.nombre}</option>
-            ))}
+            {esAdmin && <option value="todas" className="bg-slate-900">Todas (Marca Consolidada)</option>}
+            {sucursales
+              .filter((s) => esAdmin || !perfil?.sucursal_id || s.id === perfil.sucursal_id)
+              .map((s) => (
+                <option key={s.id} value={s.id} className="bg-slate-900">{s.nombre}</option>
+              ))}
           </select>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="flex justify-between items-center text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Recaudación Total</span>
-            <DollarSign className="w-4 h-4 text-emerald-400" />
-          </div>
-          <p className="text-2xl font-black text-white">${totalFacturado.toLocaleString()}</p>
-          <p className="text-[11px] text-emerald-400 flex items-center gap-0.5">
-            <ArrowUpRight className="w-3.5 h-3.5" /> En tiempo real
-          </p>
-        </div>
+      {esAdmin && (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
+              <div className="flex justify-between items-center text-slate-400">
+                <span className="text-xs font-bold uppercase tracking-wider">Recaudación Total</span>
+                <DollarSign className="w-4 h-4 text-emerald-400" />
+              </div>
+              <p className="text-2xl font-black text-white">${totalFacturado.toLocaleString()}</p>
+              <p className="text-[11px] text-emerald-400 flex items-center gap-0.5">
+                <ArrowUpRight className="w-3.5 h-3.5" /> En tiempo real
+              </p>
+            </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="flex justify-between items-center text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Ticket Promedio</span>
-            <ShoppingBag className="w-4 h-4 text-sky-400" />
-          </div>
-          <p className="text-2xl font-black text-white">${Math.round(ticketPromedio).toLocaleString()}</p>
-          <p className="text-[11px] text-slate-400">Sobre {totalTickets} operaciones registradas</p>
-        </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
+              <div className="flex justify-between items-center text-slate-400">
+                <span className="text-xs font-bold uppercase tracking-wider">Ticket Promedio</span>
+                <ShoppingBag className="w-4 h-4 text-sky-400" />
+              </div>
+              <p className="text-2xl font-black text-white">${Math.round(ticketPromedio).toLocaleString()}</p>
+              <p className="text-[11px] text-slate-400">Sobre {totalTickets} operaciones registradas</p>
+            </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="flex justify-between items-center text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Margen Bruto Estimado</span>
-            <TrendingUp className="w-4 h-4 text-sky-400" />
-          </div>
-          <p className="text-2xl font-black text-sky-400">+{margenPromedio.toFixed(1)}%</p>
-          <p className="text-[11px] text-slate-400">${gananciaBruta.toLocaleString()} utilidad real</p>
-        </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
+              <div className="flex justify-between items-center text-slate-400">
+                <span className="text-xs font-bold uppercase tracking-wider">Margen Bruto Estimado</span>
+                <TrendingUp className="w-4 h-4 text-sky-400" />
+              </div>
+              <p className="text-2xl font-black text-sky-400">+{margenPromedio.toFixed(1)}%</p>
+              <p className="text-[11px] text-slate-400">${gananciaBruta.toLocaleString()} utilidad real</p>
+            </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="flex justify-between items-center text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Pendiente Concesión</span>
-            <Truck className="w-4 h-4 text-amber-400" />
-          </div>
-          <p className="text-2xl font-black text-amber-400">
-            ${Math.round(totalConcesionPendienteGlobal).toLocaleString()}
-          </p>
-          <p className="text-[11px] text-slate-400">A liquidar a concesionantes</p>
-        </div>
-      </div>
-
-      {/* PROVEEDORES & LIQUIDACIONES A CONCESIONANTES */}
-      <div id="proveedores-concesiones" className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
-          <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Truck className="w-5 h-5 text-amber-400" />
-              Proveedores & Productos a Concesión
-            </h2>
-            <p className="text-xs text-slate-400">
-              Cargá proveedores y definí el <strong>porcentaje (%) o monto fijo ($)</strong> directamente en cada prenda desde <strong>Tus Prendas</strong>.
-            </p>
-          </div>
-        </div>
-
-        <form
-          onSubmit={handleCrearProveedor}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
-        >
-          <div className="lg:col-span-2">
-            <label className="block uppercase font-bold text-slate-400 mb-1">Nombre / Marca Proveedor *</label>
-            <input
-              type="text"
-              required
-              placeholder="Ej. Marca / Proveedor Concesión"
-              value={provNombre}
-              onChange={(e) => setProvNombre(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
-            />
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-1">
+              <div className="flex justify-between items-center text-slate-400">
+                <span className="text-xs font-bold uppercase tracking-wider">Pendiente Concesión</span>
+                <Truck className="w-4 h-4 text-amber-400" />
+              </div>
+              <p className="text-2xl font-black text-amber-400">
+                ${Math.round(totalConcesionPendienteGlobal).toLocaleString()}
+              </p>
+              <p className="text-[11px] text-slate-400">A liquidar a concesionantes</p>
+            </div>
           </div>
 
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">WhatsApp</label>
-            <input
-              type="text"
-              placeholder="Ej. 2615551234"
-              value={provWhatsapp}
-              onChange={(e) => setProvWhatsapp(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
-            />
-          </div>
+          {/* PROVEEDORES & LIQUIDACIONES A CONCESIONANTES */}
+          <div id="proveedores-concesiones" className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Truck className="w-5 h-5 text-amber-400" />
+                  Proveedores & Productos a Concesión
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Cargá proveedores y definí el <strong>porcentaje (%) o monto fijo ($)</strong> directamente en cada prenda desde <strong>Tus Prendas</strong>.
+                </p>
+              </div>
+            </div>
 
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">Alias / CBU</label>
-            <input
-              type="text"
-              placeholder="Opcional"
-              value={provAlias}
-              onChange={(e) => setProvAlias(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={provEsConcesion}
-                onChange={(e) => setProvEsConcesion(e.target.checked)}
-              />
-              A concesión
-            </label>
-
-            <button
-              type="submit"
-              disabled={guardandoProv}
-              className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1"
+            <form
+              onSubmit={handleCrearProveedor}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
             >
-              <Plus className="w-3.5 h-3.5" />
-              {guardandoProv ? 'Guardando...' : 'Agregar'}
-            </button>
-          </div>
-        </form>
+              <div className="lg:col-span-2">
+                <label className="block uppercase font-bold text-slate-400 mb-1">Nombre / Marca Proveedor *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej. Marca / Proveedor Concesión"
+                  value={provNombre}
+                  onChange={(e) => setProvNombre(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
 
-        <div className="overflow-x-auto border border-slate-800 rounded-xl">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
-              <tr>
-                <th className="px-4 py-3">Proveedor</th>
-                <th className="px-3 py-3">Modalidad</th>
-                <th className="px-3 py-3">WhatsApp / Alias</th>
-                <th className="px-3 py-3 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800">
-              {proveedores.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-center py-5 text-slate-500">
-                    Todavía no cargaste proveedores. Agregá uno arriba para asignar concesiones en cada prenda.
-                  </td>
-                </tr>
-              ) : (
-                proveedores.map((p) => {
-                  const editandoEstaFila = filaEditandoId === p.id;
-                  return (
-                    <tr key={p.id} className={editandoEstaFila ? 'bg-sky-500/5' : 'hover:bg-slate-800/30'}>
-                      <td className="px-4 py-2.5 font-bold text-white">
-                        {editandoEstaFila ? (
-                          <input
-                            type="text"
-                            value={filaNombre}
-                            onChange={(e) => setFilaNombre(e.target.value)}
-                            className="w-full bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none"
-                            autoFocus
-                          />
-                        ) : (
-                          p.nombre
-                        )}
-                      </td>
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">WhatsApp</label>
+                <input
+                  type="text"
+                  placeholder="Ej. 2615551234"
+                  value={provWhatsapp}
+                  onChange={(e) => setProvWhatsapp(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                />
+              </div>
 
-                      <td className="px-3 py-2.5">
-                        {editandoEstaFila ? (
-                          <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={filaEsConcesion}
-                              onChange={(e) => setFilaEsConcesion(e.target.checked)}
-                            />
-                            Concesión
-                          </label>
-                        ) : p.es_concesion ? (
-                          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[10px] uppercase">
-                            Concesión (por prenda)
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px] uppercase">
-                            Proveedor General
-                          </span>
-                        )}
-                      </td>
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">Alias / CBU</label>
+                <input
+                  type="text"
+                  placeholder="Opcional"
+                  value={provAlias}
+                  onChange={(e) => setProvAlias(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
 
-                      <td className="px-3 py-2.5 text-slate-400">
-                        {editandoEstaFila ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            <input
-                              type="text"
-                              placeholder="WhatsApp"
-                              value={filaWhatsapp}
-                              onChange={(e) => setFilaWhatsapp(e.target.value)}
-                              className="w-28 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Alias / CBU"
-                              value={filaAlias}
-                              onChange={(e) => setFilaAlias(e.target.value)}
-                              className="w-28 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
-                            />
-                          </div>
-                        ) : (
-                          <>
-                            {p.telefono_whatsapp || 'Sin tel.'}
-                            {p.alias_cbu ? ` · ${p.alias_cbu}` : ''}
-                          </>
-                        )}
-                      </td>
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={provEsConcesion}
+                    onChange={(e) => setProvEsConcesion(e.target.checked)}
+                  />
+                  A concesión
+                </label>
 
-                      <td className="px-3 py-2.5 text-right">
-                        {editandoEstaFila ? (
-                          <div className="inline-flex gap-1.5">
-                            <button
-                              type="button"
-                              disabled={guardandoFilaId === p.id}
-                              onClick={() => handleGuardarEdicionEnFila(p.id)}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                              title="Guardar cambios en este renglón"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              {guardandoFilaId === p.id ? '...' : 'Guardar'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={cancelarEdicionEnFila}
-                              className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold inline-flex items-center cursor-pointer"
-                              title="Cancelar edición"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="inline-flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => iniciarEdicionEnFila(p)}
-                              className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
-                              title="Editar en este renglón"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleEliminarProveedor(p)}
-                              className="p-1.5 bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white rounded-lg cursor-pointer"
-                              title="Eliminar proveedor"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                <button
+                  type="submit"
+                  disabled={guardandoProv}
+                  className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {guardandoProv ? 'Guardando...' : 'Agregar'}
+                </button>
+              </div>
+            </form>
 
-        {resumenConcesiones.length > 0 && (
-          <div className="space-y-2 pt-2">
-            <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
-              Liquidación Separada de Concesiones
-            </h3>
             <div className="overflow-x-auto border border-slate-800 rounded-xl">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
                   <tr>
-                    <th className="px-4 py-2.5">Concesionante</th>
-                    <th className="px-3 py-2.5 text-center">Unid. Vendidas</th>
-                    <th className="px-3 py-2.5 text-right">Total Vendido</th>
-                    <th className="px-3 py-2.5 text-right">Pendiente a Liquidar</th>
-                    <th className="px-3 py-2.5 text-right">Liquidar / Avisar</th>
+                    <th className="px-4 py-3">Proveedor</th>
+                    <th className="px-3 py-3">Modalidad</th>
+                    <th className="px-3 py-3">WhatsApp / Alias</th>
+                    <th className="px-3 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {resumenConcesiones.map((item) => {
-                    const waLink = construirLinkWhatsappConcesion(item);
-                    return (
-                      <tr key={item.proveedor.id} className="hover:bg-slate-800/30">
-                        <td className="px-4 py-2.5 font-bold text-white">
-                          {item.proveedor.nombre}
-                        </td>
-                        <td className="px-3 py-2.5 text-center font-mono text-slate-200">
-                          {item.unidadesVendidas}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-slate-300">
-                          ${Math.round(item.brutoVendido).toLocaleString()}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono font-black text-amber-400">
-                          ${Math.round(item.saldoPendiente).toLocaleString()}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {waLink && (
-                              <a
-                                href={waLink}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 font-bold inline-flex items-center gap-1"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-                              </a>
+                  {proveedores.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-5 text-slate-500">
+                        Todavía no cargaste proveedores. Agregá uno arriba para asignar concesiones en cada prenda.
+                      </td>
+                    </tr>
+                  ) : (
+                    proveedores.map((p) => {
+                      const editandoEstaFila = filaEditandoId === p.id;
+                      return (
+                        <tr key={p.id} className={editandoEstaFila ? 'bg-sky-500/5' : 'hover:bg-slate-800/30'}>
+                          <td className="px-4 py-2.5 font-bold text-white">
+                            {editandoEstaFila ? (
+                              <input
+                                type="text"
+                                value={filaNombre}
+                                onChange={(e) => setFilaNombre(e.target.value)}
+                                className="w-full bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none"
+                                autoFocus
+                              />
+                            ) : (
+                              p.nombre
                             )}
-                            <button
-                              type="button"
-                              disabled={item.saldoPendiente <= 0}
-                              onClick={() => handleLiquidarProveedor(item)}
-                              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Marcar Liquidado
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          </td>
+
+                          <td className="px-3 py-2.5">
+                            {editandoEstaFila ? (
+                              <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={filaEsConcesion}
+                                  onChange={(e) => setFilaEsConcesion(e.target.checked)}
+                                />
+                                Concesión
+                              </label>
+                            ) : p.es_concesion ? (
+                              <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[10px] uppercase">
+                                Concesión (por prenda)
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px] uppercase">
+                                Proveedor General
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-2.5 text-slate-400">
+                            {editandoEstaFila ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                <input
+                                  type="text"
+                                  placeholder="WhatsApp"
+                                  value={filaWhatsapp}
+                                  onChange={(e) => setFilaWhatsapp(e.target.value)}
+                                  className="w-28 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Alias / CBU"
+                                  value={filaAlias}
+                                  onChange={(e) => setFilaAlias(e.target.value)}
+                                  className="w-28 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                {p.telefono_whatsapp || 'Sin tel.'}
+                                {p.alias_cbu ? ` · ${p.alias_cbu}` : ''}
+                              </>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-2.5 text-right">
+                            {editandoEstaFila ? (
+                              <div className="inline-flex gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={guardandoFilaId === p.id}
+                                  onClick={() => handleGuardarEdicionEnFila(p.id)}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  title="Guardar cambios en este renglón"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  {guardandoFilaId === p.id ? '...' : 'Guardar'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={cancelarEdicionEnFila}
+                                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold inline-flex items-center cursor-pointer"
+                                  title="Cancelar edición"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => iniciarEdicionEnFila(p)}
+                                  className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
+                                  title="Editar en este renglón"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleEliminarProveedor(p)}
+                                  className="p-1.5 bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white rounded-lg cursor-pointer"
+                                  title="Eliminar proveedor"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
+
+            {resumenConcesiones.length > 0 && (
+              <div className="space-y-2 pt-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
+                  Liquidación Separada de Concesiones
+                </h3>
+                <div className="overflow-x-auto border border-slate-800 rounded-xl">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
+                      <tr>
+                        <th className="px-4 py-2.5">Concesionante</th>
+                        <th className="px-3 py-2.5 text-center">Unid. Vendidas</th>
+                        <th className="px-3 py-2.5 text-right">Total Vendido</th>
+                        <th className="px-3 py-2.5 text-right">Pendiente a Liquidar</th>
+                        <th className="px-3 py-2.5 text-right">Liquidar / Avisar</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {resumenConcesiones.map((item) => {
+                        const waLink = construirLinkWhatsappConcesion(item);
+                        return (
+                          <tr key={item.proveedor.id} className="hover:bg-slate-800/30">
+                            <td className="px-4 py-2.5 font-bold text-white">
+                              {item.proveedor.nombre}
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-200">
+                              {item.unidadesVendidas}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-slate-300">
+                              ${Math.round(item.brutoVendido).toLocaleString()}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-black text-amber-400">
+                              ${Math.round(item.saldoPendiente).toLocaleString()}
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {waLink && (
+                                  <a
+                                    href={waLink}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 font-bold inline-flex items-center gap-1"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={item.saldoPendiente <= 0}
+                                  onClick={() => handleLiquidarProveedor(item)}
+                                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Marcar Liquidado
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      {/* Resto de secciones de AdminView sin cambios */}
-      {/* Accesos Directos de la Barra Superior (Máximo 3 elegibles + 2 fijos) */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Pin className="w-5 h-5 text-sky-400" />
-              Accesos Directos de la Barra Superior
-            </h2>
-            <p className="text-xs text-slate-400">
-              Elegí hasta <strong>3 secciones</strong> para tenerlas siempre a mano arriba (además de <strong>GEMI AI</strong> y <strong>Panel Admin</strong> que quedan fijos).
-            </p>
-          </div>
+          {/* Accesos Directos de la Barra Superior (Máximo 3 elegibles + 2 fijos) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Pin className="w-5 h-5 text-sky-400" />
+                  Accesos Directos de la Barra Superior
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Elegí hasta <strong>3 secciones</strong> para tenerlas siempre a mano arriba (además de <strong>GEMI AI</strong> y <strong>Panel Admin</strong> que quedan fijos).
+                </p>
+              </div>
 
-          <span className="text-xs font-black px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 self-start sm:self-auto">
-            {guardandoAccesos ? 'Guardando...' : `${accesosRapidos.length} / 3 fijados`}
-          </span>
-        </div>
+              <span className="text-xs font-black px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 self-start sm:self-auto">
+                {guardandoAccesos ? 'Guardando...' : `${accesosRapidos.length} / 3 fijados`}
+              </span>
+            </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-          {opcionesAccesosRapidos.map((op) => {
-            const Icono = op.icon;
-            const seleccionado = accesosRapidos.includes(op.id);
-            const bloqueadoPorLimite = !seleccionado && accesosRapidos.length >= 3;
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+              {opcionesAccesosRapidos.map((op) => {
+                const Icono = op.icon;
+                const seleccionado = accesosRapidos.includes(op.id);
+                const bloqueadoPorLimite = !seleccionado && accesosRapidos.length >= 3;
 
-            return (
-              <button
-                key={op.id}
-                type="button"
-                onClick={() => toggleAccesoRapido(op.id)}
-                className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
-                  seleccionado
-                    ? 'bg-sky-500/15 border-sky-400 text-white shadow-sm'
-                    : bloqueadoPorLimite
-                    ? 'bg-slate-950/60 border-slate-800/70 text-slate-500 opacity-60 hover:opacity-80'
-                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <Icono className={`w-4 h-4 ${seleccionado ? 'text-sky-400' : 'text-slate-400'}`} />
-                  <span
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black ${
+                return (
+                  <button
+                    key={op.id}
+                    type="button"
+                    onClick={() => toggleAccesoRapido(op.id)}
+                    className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
                       seleccionado
-                        ? 'bg-sky-400 text-slate-950'
-                        : 'border border-slate-700 text-transparent'
+                        ? 'bg-sky-500/15 border-sky-400 text-white shadow-sm'
+                        : bloqueadoPorLimite
+                        ? 'bg-slate-950/60 border-slate-800/70 text-slate-500 opacity-60 hover:opacity-80'
+                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
                     }`}
                   >
-                    ✓
-                  </span>
-                </div>
-                <span className="text-xs font-bold leading-tight">{op.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Integraciones E-Commerce */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
-          <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Globe className="w-5 h-5 text-sky-400" />
-              Tienda Online & Sincronización Automática de Stock
-            </h2>
-            <p className="text-xs text-slate-400">
-              Emparejá todo tu catálogo en 1 clic sin cargar SKU a mano y descontá stock automático ante cada venta web.
-            </p>
-          </div>
-        </div>
-
-        {!empresa?.modulo_tiendanube && !empresa?.modulo_api_web ? (
-          <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                Disponible desde Plan GEMI Turbo IA
-              </span>
-              <p className="text-sm font-bold text-white pt-1">
-                Conectá tu Tiendanube o Página Web Propia con GEMI
-              </p>
-              <p className="text-xs text-slate-400">
-                Sincronizá precios, talles y stock al instante en todos tus canales sin planillas ni carga manual de SKUs.
-              </p>
+                    <div className="flex items-center justify-between">
+                      <Icono className={`w-4 h-4 ${seleccionado ? 'text-sky-400' : 'text-slate-400'}`} />
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black ${
+                          seleccionado
+                            ? 'bg-sky-400 text-slate-950'
+                            : 'border border-slate-700 text-transparent'
+                        }`}
+                      >
+                        ✓
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold leading-tight">{op.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {empresa?.modulo_tiendanube && (
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
-                      Plan Turbo IA & Élite
-                    </span>
-                    <h3 className="text-sm font-black text-white">Tiendanube Sync Automático</h3>
-                  </div>
-                  {integracion?.tiendanube_conectado ? (
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                      ● Conectada ({integracion.tiendanube_store_name})
-                    </span>
-                  ) : (
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">
-                      Sin vincular
-                    </span>
-                  )}
-                </div>
 
-                {!integracion?.tiendanube_conectado ? (
-                  <button
-                    type="button"
-                    onClick={handleConectarTiendanube}
-                    className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2.5 px-4 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors"
-                  >
-                    Conectar Tiendanube en 1 Clic
-                  </button>
-                ) : (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
-                        Sucursal que abastece la Tienda Online
-                      </label>
-                      <select
-                        value={integracion?.sucursal_stock_id || ''}
-                        onChange={(e) => handleCambiarSucursalStockWeb(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-semibold"
-                      >
-                        <option value="">-- Seleccioná una sucursal --</option>
-                        {sucursales.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.nombre}
-                          </option>
-                        ))}
-                      </select>
+          {/* Integraciones E-Commerce */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Globe className="w-5 h-5 text-sky-400" />
+                  Tienda Online & Sincronización Automática de Stock
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Emparejá todo tu catálogo en 1 clic sin cargar SKU a mano y descontá stock automático ante cada venta web.
+                </p>
+              </div>
+            </div>
+
+            {!empresa?.modulo_tiendanube && !empresa?.modulo_api_web ? (
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                    Disponible desde Plan GEMI Turbo IA
+                  </span>
+                  <p className="text-sm font-bold text-white pt-1">
+                    Conectá tu Tiendanube o Página Web Propia con GEMI
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Sincronizá precios, talles y stock al instante en todos tus canales sin planillas ni carga manual de SKUs.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {empresa?.modulo_tiendanube && (
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                          Plan Turbo IA & Élite
+                        </span>
+                        <h3 className="text-sm font-black text-white">Tiendanube Sync Automático</h3>
+                      </div>
+                      {integracion?.tiendanube_conectado ? (
+                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                          ● Conectada ({integracion.tiendanube_store_name})
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">
+                          Sin vincular
+                        </span>
+                      )}
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={sincronizandoTn}
-                      onClick={handleSincronizarTodoTiendanube}
-                      className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 text-slate-950 font-black py-2.5 px-4 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors flex items-center justify-center gap-2"
-                    >
-                      <RefreshCw className={`w-4 h-4 ${sincronizandoTn ? 'animate-spin' : ''}`} />
-                      {sincronizandoTn ? 'Auto-emparejando catálogo...' : 'Auto-Vincular y Sincronizar Todo Ahora'}
-                    </button>
+                    {!integracion?.tiendanube_conectado ? (
+                      <button
+                        type="button"
+                        onClick={handleConectarTiendanube}
+                        className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2.5 px-4 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors"
+                      >
+                        Conectar Tiendanube en 1 Clic
+                      </button>
+                    ) : (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                            Sucursal que abastece la Tienda Online
+                          </label>
+                          <select
+                            value={integracion?.sucursal_stock_id || ''}
+                            onChange={(e) => handleCambiarSucursalStockWeb(e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-semibold"
+                          >
+                            <option value="">-- Seleccioná una sucursal --</option>
+                            {sucursales.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                    {integracion?.resumen_ultima_sync && (
-                      <div className="text-[11px] text-slate-400 bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-1">
-                        <p className="text-emerald-400 font-bold">
-                          ✓ {integracion.resumen_ultima_sync.vinculados_auto} variantes sincronizadas automáticamente
-                        </p>
-                        {(integracion.resumen_ultima_sync.sin_coincidencia || 0) > 0 && (
-                          <p className="text-amber-400">
-                            ⚠ {integracion.resumen_ultima_sync.sin_coincidencia} productos en Tiendanube con nombre distinto a GEMI
-                          </p>
+                        <button
+                          type="button"
+                          disabled={sincronizandoTn}
+                          onClick={handleSincronizarTodoTiendanube}
+                          className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 text-slate-950 font-black py-2.5 px-4 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors flex items-center justify-center gap-2"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${sincronizandoTn ? 'animate-spin' : ''}`} />
+                          {sincronizandoTn ? 'Auto-emparejando catálogo...' : 'Auto-Vincular y Sincronizar Todo Ahora'}
+                        </button>
+
+                        {integracion?.resumen_ultima_sync && (
+                          <div className="text-[11px] text-slate-400 bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-1">
+                            <p className="text-emerald-400 font-bold">
+                              ✓ {integracion.resumen_ultima_sync.vinculados_auto} variantes sincronizadas automáticamente
+                            </p>
+                            {(integracion.resumen_ultima_sync.sin_coincidencia || 0) > 0 && (
+                              <p className="text-amber-400">
+                                ⚠ {integracion.resumen_ultima_sync.sin_coincidencia} productos en Tiendanube con nombre distinto a GEMI
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}
                   </div>
                 )}
-              </div>
-            )}
 
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                    Exclusivo Plan Élite
-                  </span>
-                  <h3 className="text-sm font-black text-white">API Abierta para Webs Propias (WooCommerce / Custom)</h3>
-                </div>
-              </div>
-
-              {!empresa?.modulo_api_web ? (
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  ¿Tenés una página web propia fuera de Tiendanube? Pasate al <strong>Plan GEMI Élite</strong> para obtener tu API Key y conectar cualquier tienda online o desarrollo a medida.
-                </p>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
-                      Tu API Key Privada (Header: x-api-key)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        value={integracion?.api_key_publica || ''}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-xs text-sky-400"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(integracion?.api_key_publica || '');
-                          setCopiadoApiKey(true);
-                          setTimeout(() => setCopiadoApiKey(false), 2000);
-                        }}
-                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold cursor-pointer shrink-0"
-                      >
-                        {copiadoApiKey ? 'Copiada ✓' : 'Copiar'}
-                      </button>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+                        Exclusivo Plan Élite
+                      </span>
+                      <h3 className="text-sm font-black text-white">API Abierta para Webs Propias (WooCommerce / Custom)</h3>
                     </div>
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    <strong>Endpoint Stock & Ventas:</strong>{' '}
-                    <code className="text-slate-300">{`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/tiendanube-sync`}</code>
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
 
-      {/* Auditoría de Cajas & Turnos */}
+                  {!empresa?.modulo_api_web ? (
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      ¿Tenés una página web propia fuera de Tiendanube? Pasate al <strong>Plan GEMI Élite</strong> para obtener tu API Key y conectar cualquier tienda online o desarrollo a medida.
+                    </p>
+                  ) : (
+                    <div className="space-y-3 text-xs">
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                          Tu API Key Privada (Header: x-api-key)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            readOnly
+                            value={integracion?.api_key_publica || ''}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-xs text-sky-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(integracion?.api_key_publica || '');
+                              setCopiadoApiKey(true);
+                              setTimeout(() => setCopiadoApiKey(false), 2000);
+                            }}
+                            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold cursor-pointer shrink-0"
+                          >
+                            {copiadoApiKey ? 'Copiada ✓' : 'Copiar'}
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        <strong>Endpoint Stock & Ventas:</strong>{' '}
+                        <code className="text-slate-300">{`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/tiendanube-sync`}</code>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* 1. Auditoría de Cajas & Turnos */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -1768,7 +1803,7 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Historial de Ventas Detallado */}
+      {/* 2. Historial de Ventas Detallado */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
           <div>
@@ -1907,7 +1942,7 @@ export const AdminView = () => {
                           }}
                           className="bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 px-2.5 py-1.5 rounded-lg font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" /> Ver / Editar
+                          <Eye className="w-3.5 h-3.5" /> {esAdmin ? 'Ver / Editar' : 'Ver'}
                         </button>
                       </td>
                     </tr>
@@ -1919,7 +1954,7 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Trazabilidad de Traspasos */}
+      {/* 3. Trazabilidad de Traspasos */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex justify-between items-center">
           <div>
@@ -2011,7 +2046,7 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Histórico Mensual */}
+      {/* 4. Histórico Mensual */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
@@ -2119,354 +2154,7 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Personal, Control de Accesos y Reglas de Seguridad */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-          <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-sky-400" /> Personal, Control de Accesos & Seguridad
-            </h2>
-            <p className="text-xs text-slate-400">
-              Agregá integrantes nuevos, editá nombre, rol, teléfono o sucursal de cada empleado y definí el tope de descuento.
-            </p>
-          </div>
-
-          <form
-            onSubmit={handleGuardarSeguridad}
-            className="flex flex-wrap items-end gap-2 bg-slate-950 border border-slate-800 p-3 rounded-xl text-xs"
-          >
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                Tope Descuento Vendedor (%)
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={maxDescuentoPct}
-                onChange={(e) => setMaxDescuentoPct(Number(e.target.value.replace(/[^\d.]/g, '')) || 0)}
-                className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1 flex items-center gap-1">
-                <KeyRound className="w-3 h-3 text-amber-400" /> PIN Autorización Admin
-              </label>
-              <input
-                type="text"
-                maxLength={8}
-                value={pinAdmin}
-                onChange={(e) => setPinAdmin(e.target.value)}
-                className="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={guardandoSeguridad}
-              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors"
-            >
-              {guardandoSeguridad ? 'Guardando...' : 'Guardar Reglas'}
-            </button>
-          </form>
-        </div>
-
-        {/* Formulario para que cada dueño agregue empleados nuevos desde su panel */}
-        <form
-          onSubmit={handleCrearEmpleadoPanel}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2.5 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
-        >
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">Nombre *</label>
-            <input
-              type="text"
-              required
-              placeholder="Ej. Marco"
-              value={nuevoEmpNombre}
-              onChange={(e) => setNuevoEmpNombre(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">Apellido</label>
-            <input
-              type="text"
-              placeholder="Ej. Cisterna"
-              value={nuevoEmpApellido}
-              onChange={(e) => setNuevoEmpApellido(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="block uppercase font-bold text-slate-400 mb-1">Email de Acceso *</label>
-            <input
-              type="email"
-              required
-              placeholder="empleado@gmail.com"
-              value={nuevoEmpEmail}
-              onChange={(e) => setNuevoEmpEmail(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">Clave Inicial *</label>
-            <input
-              type="text"
-              required
-              minLength={6}
-              placeholder="Mín. 6 caract."
-              value={nuevoEmpPassword}
-              onChange={(e) => setNuevoEmpPassword(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">Teléfono</label>
-            <input
-              type="text"
-              placeholder="2615551234"
-              value={nuevoEmpTelefono}
-              onChange={(e) => setNuevoEmpTelefono(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div>
-            <label className="block uppercase font-bold text-slate-400 mb-1">Rol & Sucursal</label>
-            <div className="flex gap-1.5">
-              <select
-                value={nuevoEmpRol}
-                onChange={(e) => setNuevoEmpRol(e.target.value as any)}
-                className="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white font-bold cursor-pointer"
-              >
-                <option value="vendedor">Vendedor</option>
-                <option value="encargado">Encargado</option>
-                <option value="admin">Admin</option>
-              </select>
-
-              <select
-                value={nuevoEmpSucursalId}
-                onChange={(e) => setNuevoEmpSucursalId(e.target.value)}
-                className="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white font-semibold cursor-pointer"
-              >
-                {sucursales.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              disabled={creandoEmpleado}
-              className="w-full bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1.5"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              {creandoEmpleado ? 'Creando...' : 'Agregar'}
-            </button>
-          </div>
-        </form>
-
-        <div className="overflow-x-auto border border-slate-800 rounded-lg">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
-              <tr>
-                <th className="px-4 py-3">Nombre Completo</th>
-                <th className="px-3 py-3">Rol</th>
-                <th className="px-3 py-3">Teléfono / WhatsApp</th>
-                <th className="px-3 py-3">Sucursal Asignada</th>
-                <th className="px-3 py-3">Estado</th>
-                <th className="px-3 py-3 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800">
-              {usuarios.map((u) => {
-                const editandoEsteUsuario = editandoUserId === u.id;
-                const telMostrar = u.telefono || u.telefono_whatsapp || '';
-
-                return (
-                  <tr key={u.id} className={editandoEsteUsuario ? 'bg-sky-500/5' : 'hover:bg-slate-800/30'}>
-                    <td className="px-4 py-3 font-bold text-white">
-                      {editandoEsteUsuario ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          <input
-                            type="text"
-                            placeholder="Nombre"
-                            value={userNombreTemp}
-                            onChange={(e) => setUserNombreTemp(e.target.value)}
-                            className="w-32 bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none"
-                            autoFocus
-                          />
-                          <input
-                            type="text"
-                            placeholder="Apellido"
-                            value={userApellidoTemp}
-                            onChange={(e) => setUserApellidoTemp(e.target.value)}
-                            className="w-36 bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none"
-                          />
-                        </div>
-                      ) : (
-                        <div>
-                          <span>
-                            {u.nombre} {u.apellido || ''}
-                          </span>
-                          {u.email && (
-                            <span className="block text-[11px] font-normal text-slate-400">
-                              {u.email}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-3">
-                      {editandoEsteUsuario ? (
-                        <select
-                          value={userRolTemp}
-                          onChange={(e) => setUserRolTemp(e.target.value)}
-                          className="bg-slate-950 border border-sky-500 text-white text-xs rounded-lg px-2 py-1 font-bold uppercase cursor-pointer"
-                        >
-                          <option value="vendedor">Vendedor</option>
-                          <option value="encargado">Encargado</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      ) : (
-                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-sky-400">
-                          {u.rol}
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-3">
-                      {editandoEsteUsuario ? (
-                        <input
-                          type="text"
-                          placeholder="Ej. 2615551234"
-                          value={userTelTemp}
-                          onChange={(e) => setUserTelTemp(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleGuardarUsuarioEnFila(u.id);
-                            }
-                          }}
-                          className="w-36 bg-slate-950 border border-sky-500 rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => iniciarEdicionUsuario(u)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-500/50 text-xs cursor-pointer transition-colors"
-                        >
-                          <Phone className="w-3 h-3 text-emerald-400" />
-                          {telMostrar ? (
-                            <span className="font-mono text-slate-200 font-semibold">{telMostrar}</span>
-                          ) : (
-                            <span className="text-slate-500 italic">+ Cargar teléfono</span>
-                          )}
-                        </button>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-3">
-                      {u.rol === 'admin' && !editandoEsteUsuario ? (
-                        <span className="text-slate-400 font-semibold italic">Global (Todas)</span>
-                      ) : (
-                        <select
-                          value={u.sucursal_id || ''}
-                          onChange={(e) => handleCambiarSucursalUsuario(u.id, e.target.value)}
-                          className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded px-2 py-1 focus:outline-none focus:border-sky-500 font-semibold cursor-pointer"
-                        >
-                          {sucursales.map((s) => (
-                            <option key={s.id} value={s.id} className="bg-slate-900">
-                              {s.nombre}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                          u.activo
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
-                        }`}
-                      >
-                        {u.activo ? 'Habilitado' : 'Pendiente / Inactivo'}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-3 text-right">
-                      {editandoEsteUsuario ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={guardandoUserId === u.id}
-                            onClick={() => handleGuardarUsuarioEnFila(u.id)}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                            title="Guardar cambios"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            {guardandoUserId === u.id ? '...' : 'Guardar'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditandoUserId(null)}
-                            className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold inline-flex items-center cursor-pointer"
-                            title="Cancelar"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => iniciarEdicionUsuario(u)}
-                            className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
-                            title="Editar nombre, rol o teléfono"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          {u.activo ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCambiarEstadoUsuario(u.id, false)}
-                              className="px-2.5 py-1 bg-slate-800 hover:bg-rose-950 text-rose-400 rounded text-[11px] font-bold cursor-pointer"
-                            >
-                              Suspender
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleCambiarEstadoUsuario(u.id, true)}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-bold cursor-pointer"
-                            >
-                              Aprobar Cuenta
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Mapa de Calor */}
+      {/* 5. Mapa de Calor */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex justify-between items-center">
           <div className="space-y-0.5">
@@ -2527,7 +2215,7 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Matriz de Stock Global */}
+      {/* 6. Matriz de Stock Global */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
@@ -2619,60 +2307,409 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* Bitácora de Auditoría de Seguridad */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
-            <History className="w-5 h-5 text-amber-400" />
-            Bitácora de Auditoría & Movimientos Sensibles
-          </h2>
-          <p className="text-xs text-slate-400">
-            Registro inalterable de anulaciones de tickets, ajustes de stock manuales, cambios de cobro y descuentos autorizados.
-          </p>
-        </div>
+      {/* Personal, Control de Accesos y Reglas de Seguridad + Bitácora (Solo Admin) */}
+      {esAdmin && (
+        <>
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-sky-400" /> Personal, Control de Accesos & Seguridad
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Agregá integrantes nuevos, editá nombre, rol, teléfono o sucursal de cada empleado y definí el tope de descuento.
+                </p>
+              </div>
 
-        <div className="overflow-x-auto border border-slate-800 rounded-lg max-h-80">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400 uppercase font-bold sticky top-0">
-              <tr>
-                <th className="px-4 py-3">Fecha & Hora</th>
-                <th className="px-3 py-3">Usuario</th>
-                <th className="px-3 py-3">Evento</th>
-                <th className="px-3 py-3">Detalle de Operación</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800">
-              {logsAuditoria.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-center py-6 text-slate-500">
-                    No se registran eventos de seguridad recientes.
-                  </td>
-                </tr>
-              ) : (
-                logsAuditoria.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-800/30">
-                    <td className="px-4 py-2.5 font-mono text-slate-400 whitespace-nowrap">
-                      {new Date(log.created_at).toLocaleDateString()}{' '}
-                      {new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} hs
-                    </td>
-                    <td className="px-3 py-2.5 font-bold text-sky-400 whitespace-nowrap">
-                      {log.usuario_nombre}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-slate-950 border border-slate-700 text-amber-400">
-                        {log.accion.replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-300">{log.detalle}</td>
+              <form
+                onSubmit={handleGuardarSeguridad}
+                className="flex flex-wrap items-end gap-2 bg-slate-950 border border-slate-800 p-3 rounded-xl text-xs"
+              >
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                    Tope Descuento Vendedor (%)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={maxDescuentoPct}
+                    onChange={(e) => setMaxDescuentoPct(Number(e.target.value.replace(/[^\d.]/g, '')) || 0)}
+                    className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1 flex items-center gap-1">
+                    <KeyRound className="w-3 h-3 text-amber-400" /> PIN Autorización Admin
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={8}
+                    value={pinAdmin}
+                    onChange={(e) => setPinAdmin(e.target.value)}
+                    className="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={guardandoSeguridad}
+                  className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors"
+                >
+                  {guardandoSeguridad ? 'Guardando...' : 'Guardar Reglas'}
+                </button>
+              </form>
+            </div>
+
+            <form
+              onSubmit={handleCrearEmpleadoPanel}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2.5 bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs items-end"
+            >
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">Nombre *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej. Marco"
+                  value={nuevoEmpNombre}
+                  onChange={(e) => setNuevoEmpNombre(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">Apellido</label>
+                <input
+                  type="text"
+                  placeholder="Ej. Cisterna"
+                  value={nuevoEmpApellido}
+                  onChange={(e) => setNuevoEmpApellido(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block uppercase font-bold text-slate-400 mb-1">Email de Acceso *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="empleado@gmail.com"
+                  value={nuevoEmpEmail}
+                  onChange={(e) => setNuevoEmpEmail(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">Clave Inicial *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  placeholder="Mín. 6 caract."
+                  value={nuevoEmpPassword}
+                  onChange={(e) => setNuevoEmpPassword(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">Teléfono</label>
+                <input
+                  type="text"
+                  placeholder="2615551234"
+                  value={nuevoEmpTelefono}
+                  onChange={(e) => setNuevoEmpTelefono(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="block uppercase font-bold text-slate-400 mb-1">Rol & Sucursal</label>
+                <div className="flex gap-1.5">
+                  <select
+                    value={nuevoEmpRol}
+                    onChange={(e) => setNuevoEmpRol(e.target.value as any)}
+                    className="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white font-bold cursor-pointer"
+                  >
+                    <option value="vendedor">Vendedor</option>
+                    <option value="encargado">Encargado</option>
+                    <option value="admin">Admin</option>
+                  </select>
+
+                  <select
+                    value={nuevoEmpSucursalId}
+                    onChange={(e) => setNuevoEmpSucursalId(e.target.value)}
+                    className="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white font-semibold cursor-pointer"
+                  >
+                    {sucursales.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={creandoEmpleado}
+                  className="w-full bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-black py-2 px-3 rounded-lg uppercase tracking-wider cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {creandoEmpleado ? 'Creando...' : 'Agregar'}
+                </button>
+              </div>
+            </form>
+
+            <div className="overflow-x-auto border border-slate-800 rounded-lg">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950 text-slate-400 uppercase font-bold">
+                  <tr>
+                    <th className="px-4 py-3">Nombre Completo</th>
+                    <th className="px-3 py-3">Rol</th>
+                    <th className="px-3 py-3">Teléfono / WhatsApp</th>
+                    <th className="px-3 py-3">Sucursal Asignada</th>
+                    <th className="px-3 py-3">Estado</th>
+                    <th className="px-3 py-3 text-right">Acciones</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {usuarios.map((u) => {
+                    const editandoEsteUsuario = editandoUserId === u.id;
+                    const telMostrar = u.telefono || u.telefono_whatsapp || '';
 
-      {/* Modal Auditoría y Anulación de Ticket */}
+                    return (
+                      <tr key={u.id} className={editandoEsteUsuario ? 'bg-sky-500/5' : 'hover:bg-slate-800/30'}>
+                        <td className="px-4 py-3 font-bold text-white">
+                          {editandoEsteUsuario ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              <input
+                                type="text"
+                                placeholder="Nombre"
+                                value={userNombreTemp}
+                                onChange={(e) => setUserNombreTemp(e.target.value)}
+                                className="w-32 bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none"
+                                autoFocus
+                              />
+                              <input
+                                type="text"
+                                placeholder="Apellido"
+                                value={userApellidoTemp}
+                                onChange={(e) => setUserApellidoTemp(e.target.value)}
+                                className="w-36 bg-slate-950 border border-sky-500 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none"
+                              />
+                            </div>
+                          ) : (
+                            <div>
+                              <span>
+                                {u.nombre} {u.apellido || ''}
+                              </span>
+                              {u.email && (
+                                <span className="block text-[11px] font-normal text-slate-400">
+                                  {u.email}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-3">
+                          {editandoEsteUsuario ? (
+                            <select
+                              value={userRolTemp}
+                              onChange={(e) => setUserRolTemp(e.target.value)}
+                              className="bg-slate-950 border border-sky-500 text-white text-xs rounded-lg px-2 py-1 font-bold uppercase cursor-pointer"
+                            >
+                              <option value="vendedor">Vendedor</option>
+                              <option value="encargado">Encargado</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                          ) : (
+                            <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-sky-400">
+                              {u.rol}
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-3">
+                          {editandoEsteUsuario ? (
+                            <input
+                              type="text"
+                              placeholder="Ej. 2615551234"
+                              value={userTelTemp}
+                              onChange={(e) => setUserTelTemp(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleGuardarUsuarioEnFila(u.id);
+                                }
+                              }}
+                              className="w-36 bg-slate-950 border border-sky-500 rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => iniciarEdicionUsuario(u)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-500/50 text-xs cursor-pointer transition-colors"
+                            >
+                              <Phone className="w-3 h-3 text-emerald-400" />
+                              {telMostrar ? (
+                                <span className="font-mono text-slate-200 font-semibold">{telMostrar}</span>
+                              ) : (
+                                <span className="text-slate-500 italic">+ Cargar teléfono</span>
+                              )}
+                            </button>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-3">
+                          {u.rol === 'admin' && !editandoEsteUsuario ? (
+                            <span className="text-slate-400 font-semibold italic">Global (Todas)</span>
+                          ) : (
+                            <select
+                              value={u.sucursal_id || ''}
+                              onChange={(e) => handleCambiarSucursalUsuario(u.id, e.target.value)}
+                              className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded px-2 py-1 focus:outline-none focus:border-sky-500 font-semibold cursor-pointer"
+                            >
+                              {sucursales.map((s) => (
+                                <option key={s.id} value={s.id} className="bg-slate-900">
+                                  {s.nombre}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              u.activo
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
+                            }`}
+                          >
+                            {u.activo ? 'Habilitado' : 'Pendiente / Inactivo'}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-3 text-right">
+                          {editandoEsteUsuario ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={guardandoUserId === u.id}
+                                onClick={() => handleGuardarUsuarioEnFila(u.id)}
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                title="Guardar cambios"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                {guardandoUserId === u.id ? '...' : 'Guardar'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditandoUserId(null)}
+                                className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold inline-flex items-center cursor-pointer"
+                                title="Cancelar"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => iniciarEdicionUsuario(u)}
+                                className="p-1.5 bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 rounded-lg cursor-pointer"
+                                title="Editar nombre, rol o teléfono"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+
+                              {u.activo ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCambiarEstadoUsuario(u.id, false)}
+                                  className="px-2.5 py-1 bg-slate-800 hover:bg-rose-950 text-rose-400 rounded text-[11px] font-bold cursor-pointer"
+                                >
+                                  Suspender
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCambiarEstadoUsuario(u.id, true)}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-bold cursor-pointer"
+                                >
+                                  Aprobar Cuenta
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <History className="w-5 h-5 text-amber-400" />
+                Bitácora de Auditoría & Movimientos Sensibles
+              </h2>
+              <p className="text-xs text-slate-400">
+                Registro inalterable de anulaciones de tickets, ajustes de stock manuales, cambios de cobro y descuentos autorizados.
+              </p>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-800 rounded-lg max-h-80">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950 text-slate-400 uppercase font-bold sticky top-0">
+                  <tr>
+                    <th className="px-4 py-3">Fecha & Hora</th>
+                    <th className="px-3 py-3">Usuario</th>
+                    <th className="px-3 py-3">Evento</th>
+                    <th className="px-3 py-3">Detalle de Operación</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {logsAuditoria.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-6 text-slate-500">
+                        No se registran eventos de seguridad recientes.
+                      </td>
+                    </tr>
+                  ) : (
+                    logsAuditoria.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-800/30">
+                        <td className="px-4 py-2.5 font-mono text-slate-400 whitespace-nowrap">
+                          {new Date(log.created_at).toLocaleDateString()}{' '}
+                          {new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} hs
+                        </td>
+                        <td className="px-3 py-2.5 font-bold text-sky-400 whitespace-nowrap">
+                          {log.usuario_nombre}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-slate-950 border border-slate-700 text-amber-400">
+                            {log.accion.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-300">{log.detalle}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Modal Auditoría de Ticket */}
       {ventaSeleccionada && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4">
@@ -2739,7 +2776,7 @@ export const AdminView = () => {
                 </p>
                 {(contextoTicketAudit.reservaCercana.reservas_detalle || []).map((rd: any, rIdx: number) => (
                   <p key={rIdx} className="text-slate-300">
-                    - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+- {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                     {rd.variantes?.talles_catalogo?.etiqueta || ''})
                   </p>
                 ))}
@@ -2791,14 +2828,15 @@ export const AdminView = () => {
             <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs">
               <div className="flex justify-between items-center">
                 <span className="text-slate-400 font-bold uppercase text-[10px]">Método de Pago Registrado:</span>
-                {!editandoMetodo ? (
+                {esAdmin && !editandoMetodo && (
                   <button
                     onClick={() => setEditandoMetodo(true)}
                     className="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1 cursor-pointer text-[11px]"
                   >
                     <Edit2 className="w-3 h-3" /> Editar
                   </button>
-                ) : (
+                )}
+                {esAdmin && editandoMetodo && (
                   <div className="flex items-center gap-1">
                     <button
                       onClick={handleGuardarMetodoPago}
@@ -2858,7 +2896,7 @@ export const AdminView = () => {
                   <ExternalLink className="w-3.5 h-3.5" /> Ver Comprobante
                 </a>
 
-                {ventaSeleccionada.estado !== 'anulada' && (
+                {esAdmin && ventaSeleccionada.estado !== 'anulada' && (
                   <button
                     type="button"
                     disabled={anulandoVenta}

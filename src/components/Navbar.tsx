@@ -310,8 +310,11 @@ export const Navbar = () => {
   const accesosFinales =
     seccionesFijadas.length > 0 ? seccionesFijadas : todasLasSecciones.slice(0, 3);
 
-  const verGemiAi = perfil?.rol === 'admin' && !esBase && planTier !== 'gratis' && Boolean((empresa as any)?.modulo_ia);
-  const verAdmin = perfil?.rol === 'admin';
+  const esAdmin = perfil?.rol === 'admin' || Boolean((perfil as any)?.es_superadmin);
+  const esEncargado = perfil?.rol === 'encargado';
+
+  const verGemiAi = esAdmin && !esBase && planTier !== 'gratis' && Boolean((empresa as any)?.modulo_ia);
+  const verAdmin = esAdmin || esEncargado;
 
   return (
     <>

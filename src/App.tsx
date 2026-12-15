@@ -25,7 +25,15 @@ import { TravisStudioView } from './views/TravisStudioView';
 import { ConectarTiendanubeView } from './views/ConectarTiendanubeView';
 import { CursosView } from './views/CursosView';
 
-const RutaProtegida = ({ children, soloAdmin = false }: { children: React.ReactNode; soloAdmin?: boolean }) => {
+const RutaProtegida = ({
+  children,
+  soloAdmin = false,
+  permitirEncargado = false,
+}: {
+  children: React.ReactNode;
+  soloAdmin?: boolean;
+  permitirEncargado?: boolean;
+}) => {
   const { perfil, loading } = useAuth();
 
   if (loading) {
@@ -40,7 +48,11 @@ const RutaProtegida = ({ children, soloAdmin = false }: { children: React.ReactN
     return <Navigate to="/login" replace />;
   }
 
-  if (soloAdmin && perfil.rol !== 'admin') {
+  const esSuperadmin = Boolean((perfil as any)?.es_superadmin);
+  const tienePermisoAdmin = perfil.rol === 'admin' || esSuperadmin;
+  const tienePermisoEncargado = permitirEncargado && perfil.rol === 'encargado';
+
+  if (soloAdmin && !tienePermisoAdmin && !tienePermisoEncargado) {
     return <Navigate to="/" replace />;
   }
 
@@ -213,7 +225,7 @@ const ContenedorPrincipal = () => {
           <Route
             path="/admin"
             element={
-              <RutaProtegida soloAdmin={true}>
+              <RutaProtegida soloAdmin={true} permitirEncargado={true}>
                 <AdminView />
               </RutaProtegida>
             }
