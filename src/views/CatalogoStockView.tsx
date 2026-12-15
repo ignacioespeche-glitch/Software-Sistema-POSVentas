@@ -36,6 +36,7 @@ const LIMITE_PRODUCTOS_GRATIS = 5;
 export const CatalogoStockView = () => {
   const { perfil, sucursalActiva, empresa } = useAuth();
   const esAdmin = perfil?.rol === 'admin';
+  const puedeGestionarCatalogo = Boolean(perfil?.id);
   const esPlanGratis = (empresa as any)?.plan_tier === 'gratis';
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -318,7 +319,7 @@ export const CatalogoStockView = () => {
     setErrorModal(null);
     setMensaje(null);
 
-    if (!esAdmin) return;
+    if (!puedeGestionarCatalogo) return;
 
     if (!sucursalEfectivaId || !empresa?.id) {
       setErrorModal('No se detectó la sucursal o la empresa asignada del usuario.');
@@ -469,6 +470,17 @@ export const CatalogoStockView = () => {
         }
       }
 
+      if (empresa?.id) {
+        await registrarAuditoria({
+          empresaId: empresa.id,
+          sucursalId: sucursalEfectivaId,
+          usuarioId: perfil?.id,
+          usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
+          accion: 'PRODUCTO_CREADO',
+          detalle: `Se cargó "${nuevoNombre.trim()}" en ${sucursalEfectivaNombre} ($${Number(ventaNumerica).toLocaleString()}).`
+        });
+      }
+
       setMostrarModalNuevo(false);
       setNuevoNombre('');
       setNuevoCosto('');
@@ -489,7 +501,7 @@ export const CatalogoStockView = () => {
   };
 
   const abrirModalEditar = () => {
-    if (!productoSeleccionado || !esAdmin) return;
+    if (!productoSeleccionado || !puedeGestionarCatalogo) return;
     const precios = obtenerPreciosSucursal(productoSeleccionado);
     setEditNombre(productoSeleccionado.nombre);
     setEditCategoriaId(productoSeleccionado.categoria_id);
@@ -503,7 +515,7 @@ export const CatalogoStockView = () => {
 
   const handleGuardarEdicion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!productoSeleccionado || !sucursalEfectivaId || !esAdmin) return;
+    if (!productoSeleccionado || !sucursalEfectivaId || !puedeGestionarCatalogo) return;
 
     setGuardandoEdicion(true);
     setMensaje(null);
@@ -562,7 +574,7 @@ export const CatalogoStockView = () => {
   };
 
   const handleEliminarProducto = async () => {
-    if (!productoSeleccionado || !sucursalEfectivaId || !esAdmin) return;
+    if (!productoSeleccionado || !sucursalEfectivaId || !puedeGestionarCatalogo) return;
     setEliminandoProducto(true);
     setMensaje(null);
 
@@ -664,7 +676,7 @@ export const CatalogoStockView = () => {
   };
 
   const handleEliminarColorDeMatriz = async (colorAEliminar: string) => {
-    if (!productoSeleccionado || !sucursalEfectivaId || !esAdmin) return;
+    if (!productoSeleccionado || !sucursalEfectivaId || !puedeGestionarCatalogo) return;
     const confirmar = window.confirm(`¿Quitar el color "${colorAEliminar}" de esta prenda en ${sucursalEfectivaNombre}?`);
     if (!confirmar) return;
 
@@ -786,7 +798,7 @@ export const CatalogoStockView = () => {
             Catálogo & Matriz de Stock
           </h1>
           <p className="text-sm text-slate-400">
-            Control de inventario {esAdmin ? 'y precios ' : ''}exclusivo para <strong className="text-sky-400">{sucursalEfectivaNombre}</strong>
+            Control de inventario y precios exclusivo para <strong className="text-sky-400">{sucursalEfectivaNombre}</strong>
             {esPlanGratis && (
               <span className="ml-2 text-xs font-bold text-amber-400">
                 · Plan Gratis ({productos.length}/{LIMITE_PRODUCTOS_GRATIS} productos)
@@ -795,7 +807,7 @@ export const CatalogoStockView = () => {
           </p>
         </div>
 
-        {esAdmin && (
+        {puedeGestionarCatalogo && (
           <div className="flex flex-wrap gap-2">
             <button
               disabled={alcanzoLimiteGratis}
@@ -936,7 +948,7 @@ export const CatalogoStockView = () => {
                     </span>
                   )}
 
-                  {esAdmin && (
+                  {puedeGestionarCatalogo && (
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={abrirModalEditar}
@@ -1018,7 +1030,7 @@ export const CatalogoStockView = () => {
                           <td className="px-4 py-3 font-bold text-white capitalize">
                             <div className="flex items-center gap-2">
                               <span>{color}</span>
-                              {esAdmin && (
+                              {puedeGestionarCatalogo && (
                                 <button
                                   type="button"
                                   onClick={() => handleEliminarColorDeMatriz(color)}
@@ -1087,7 +1099,7 @@ export const CatalogoStockView = () => {
       </div>
 
       {/* MODAL EDITAR PRODUCTO */}
-      {mostrarModalEditar && esAdmin && (
+      {mostrarModalEditar && puedeGestionarCatalogo && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
@@ -1226,7 +1238,7 @@ export const CatalogoStockView = () => {
       )}
 
       {/* MODAL ELIMINAR PRODUCTO */}
-      {mostrarModalEliminar && esAdmin && (
+      {mostrarModalEliminar && puedeGestionarCatalogo && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
             <div className="text-center space-y-2">
@@ -1264,7 +1276,7 @@ export const CatalogoStockView = () => {
       )}
 
       {/* MODAL NUEVO PRODUCTO */}
-      {mostrarModalNuevo && esAdmin && (
+      {mostrarModalNuevo && puedeGestionarCatalogo && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl my-auto">
             <div className="flex justify-between items-start border-b border-slate-800 pb-3">
