@@ -33,6 +33,12 @@ interface ProveedorSimple {
 const COLORES_SUGERIDOS = ['Negro', 'Blanco', 'Gris', 'Arena', 'Azul', 'Verde'];
 const LIMITE_PRODUCTOS_GRATIS = 5;
 
+const sanitizarDecimal = (valor: string) =>
+  valor.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+
+const CLASES_SIN_FLECHAS =
+  '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none';
+
 export const CatalogoStockView = () => {
   const { perfil, sucursalActiva, empresa } = useAuth();
   const esAdmin = perfil?.rol === 'admin';
@@ -46,6 +52,8 @@ export const CatalogoStockView = () => {
   const [productoSeleccionado, setProductoSeleccionado] = useState<any | null>(null);
 
   const [nuevoColor, setNuevoColor] = useState('');
+  const [nuevoTalleId, setNuevoTalleId] = useState('');
+  const [agregandoTalle, setAgregandoTalle] = useState(false);
   const [busqueda, setBusqueda] = useState('');
 
   // Alta rápida de categoría para la sucursal activa
@@ -107,8 +115,13 @@ export const CatalogoStockView = () => {
   useEffect(() => {
     if (productoSeleccionado && sucursalEfectivaId) {
       cargarMatrizValores(productoSeleccionado);
+      const actualesIds = new Set(
+        (productoSeleccionado.variantes || []).map((v: any) => v.talle_id)
+      );
+      const faltante = talles.find((t) => !actualesIds.has(t.id));
+      setNuevoTalleId(faltante ? faltante.id : (talles[0]?.id || ''));
     }
-  }, [productoSeleccionado, sucursalEfectivaId]);
+  }, [productoSeleccionado, sucursalEfectivaId, talles]);
 
   const cargarDatosMaestros = async () => {
     if (!empresa?.id || !sucursalEfectivaId) return;
@@ -143,7 +156,7 @@ export const CatalogoStockView = () => {
     }
   };
 
-  const cargarProductos = async () => {
+  const cargarProductos = async (seleccionarId?: string) => {
     if (!sucursalEfectivaId || !empresa?.id) return;
 
     const { data } = await supabase
@@ -174,6 +187,13 @@ export const CatalogoStockView = () => {
 
     if (data) {
       setProductos(data);
+      if (seleccionarId) {
+        const encontrado = data.find((p) => p.id === seleccionarId);
+        if (encontrado) {
+          setProductoSeleccionado(encontrado);
+          return;
+        }
+      }
       if (data.length > 0 && !productoSeleccionado) {
         setProductoSeleccionado(data[0]);
       } else if (productoSeleccionado) {
@@ -218,7 +238,7 @@ export const CatalogoStockView = () => {
     setNuevaCatNombre('');
     await cargarDatosMaestros();
     if (creada) {
-      handleCambiarCategoriaModal(creada.id);
+      handleCambiarCategoriaModal(creada.id, true);
     }
   };
 
@@ -261,17 +281,22 @@ export const CatalogoStockView = () => {
     return filtrados.length > 0 ? filtrados : talles;
   };
 
-  const handleCambiarCategoriaModal = (catId: string) => {
+  const handleCambiarCategoriaModal = (catId: string, acumularExistentes = true) => {
     setNuevaCategoriaId(catId);
     setErrorModal(null);
     const curva = obtenerTipoCurvaPorCategoria(catId);
     const disponibles = obtenerTallesParaCurva(curva);
 
-    if (curva === 'unico') {
-      const unicos = disponibles.filter((t) => t.tipo_curva === 'unico').map((t) => t.id);
-      setTallesSeleccionadosIds(unicos.length > 0 ? unicos : disponibles.map((t) => t.id));
+    const idsSugeridos =
+      curva === 'unico'
+        ? disponibles.filter((t) => t.tipo_curva === 'unico').map((t) => t.id)
+        : disponibles.map((t) => t.id);
+    const finalIds = idsSugeridos.length > 0 ? idsSugeridos : disponibles.map((t) => t.id);
+
+    if (acumularExistentes) {
+      setTallesSeleccionadosIds((prev) => Array.from(new Set([...prev, ...finalIds])));
     } else {
-      setTallesSeleccionadosIds(disponibles.map((t) => t.id));
+      setTallesSeleccionadosIds(finalIds);
     }
   };
 
@@ -338,12 +363,14 @@ export const CatalogoStockView = () => {
 
     const costoNumerico = nuevoCosto.trim() ? parseFloat(nuevoCosto) : 0;
     const ventaNumerica = parseFloat(nuevoPrecioVenta);
-    const pctConcesionNum = nuevoEsConcesion && nuevoTipoConcesion === 'porcentaje'
-      ? Math.min(100, Math.max(0, parseFloat(nuevoPorcentajeConcesion) || 0))
-      : null;
-    const montoFijoNum = nuevoEsConcesion && nuevoTipoConcesion === 'monto_fijo'
-      ? Math.max(0, parseFloat(nuevoMontoFijoConcesion) || 0)
-      : 0;
+    const pctConcesionNum =
+      nuevoEsConcesion && nuevoTipoConcesion === 'porcentaje'
+        ? Math.min(100, Math.max(0, parseFloat(nuevoPorcentajeConcesion) || 0))
+        : null;
+    const montoFijoNum =
+      nuevoEsConcesion && nuevoTipoConcesion === 'monto_fijo'
+        ? Math.max(0, parseFloat(nuevoMontoFijoConcesion) || 0)
+        : 0;
 
     setCreandoProducto(true);
 
@@ -413,13 +440,16 @@ export const CatalogoStockView = () => {
 
       await supabase
         .from('productos_precios_sucursal')
-        .upsert({
-          producto_id: prodData.id,
-          sucursal_id: sucursalEfectivaId,
-          precio_costo: costoNumerico,
-          precio_venta: ventaNumerica,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'producto_id,sucursal_id' });
+        .upsert(
+          {
+            producto_id: prodData.id,
+            sucursal_id: sucursalEfectivaId,
+            precio_costo: costoNumerico,
+            precio_venta: ventaNumerica,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'producto_id,sucursal_id' }
+        );
 
       const tallesACrear = talles.filter((t) => tallesSeleccionadosIds.includes(t.id));
 
@@ -454,11 +484,14 @@ export const CatalogoStockView = () => {
           if (varExistente) {
             await supabase
               .from('stock_sucursal')
-              .upsert({
-                variante_id: varExistente.id,
-                sucursal_id: sucursalEfectivaId,
-                cantidad: 0
-              }, { onConflict: 'variante_id,sucursal_id' });
+              .upsert(
+                {
+                  variante_id: varExistente.id,
+                  sucursal_id: sucursalEfectivaId,
+                  cantidad: 0
+                },
+                { onConflict: 'variante_id,sucursal_id' }
+              );
           }
         }
       }
@@ -474,6 +507,7 @@ export const CatalogoStockView = () => {
         });
       }
 
+      setBusqueda('');
       setMostrarModalNuevo(false);
       setNuevoNombre('');
       setNuevoCosto('');
@@ -485,9 +519,8 @@ export const CatalogoStockView = () => {
       setNuevoMontoFijoConcesion('');
       setColoresSeleccionados([]);
       setColorInputModal('');
-      await cargarProductos();
-      setProductoSeleccionado(prodData);
-      setMensaje({ tipo: 'exito', texto: `¡Prenda registrada para ${sucursalEfectivaNombre}!` });
+      await cargarProductos(prodData.id);
+      setMensaje({ tipo: 'exito', texto: `¡Prenda registrada y seleccionada en ${sucursalEfectivaNombre}!` });
     } catch (err: any) {
       setErrorModal(err.message || 'Error al guardar en la base de datos.');
     } finally {
@@ -521,12 +554,14 @@ export const CatalogoStockView = () => {
 
     const costoEditado = editCosto.trim() ? parseFloat(editCosto) : 0;
     const ventaEditada = parseFloat(editPrecioVenta);
-    const pctConcesionEdit = editEsConcesion && editTipoConcesion === 'porcentaje'
-      ? Math.min(100, Math.max(0, parseFloat(editPorcentajeConcesion) || 0))
-      : null;
-    const montoFijoEdit = editEsConcesion && editTipoConcesion === 'monto_fijo'
-      ? Math.max(0, parseFloat(editMontoFijoConcesion) || 0)
-      : 0;
+    const pctConcesionEdit =
+      editEsConcesion && editTipoConcesion === 'porcentaje'
+        ? Math.min(100, Math.max(0, parseFloat(editPorcentajeConcesion) || 0))
+        : null;
+    const montoFijoEdit =
+      editEsConcesion && editTipoConcesion === 'monto_fijo'
+        ? Math.max(0, parseFloat(editMontoFijoConcesion) || 0)
+        : 0;
 
     try {
       const { error: errProd } = await supabase
@@ -546,13 +581,16 @@ export const CatalogoStockView = () => {
 
       const { error: errPrecio } = await supabase
         .from('productos_precios_sucursal')
-        .upsert({
-          producto_id: productoSeleccionado.id,
-          sucursal_id: sucursalEfectivaId,
-          precio_costo: costoEditado,
-          precio_venta: ventaEditada,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'producto_id,sucursal_id' });
+        .upsert(
+          {
+            producto_id: productoSeleccionado.id,
+            sucursal_id: sucursalEfectivaId,
+            precio_costo: costoEditado,
+            precio_venta: ventaEditada,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'producto_id,sucursal_id' }
+        );
 
       if (errPrecio) throw errPrecio;
 
@@ -568,7 +606,7 @@ export const CatalogoStockView = () => {
       }
 
       setMostrarModalEditar(false);
-      await cargarProductos();
+      await cargarProductos(productoSeleccionado.id);
       setMensaje({ tipo: 'exito', texto: `¡Precios actualizados para ${sucursalEfectivaNombre}!` });
     } catch (err: any) {
       setMensaje({ tipo: 'error', texto: err.message || 'Error actualizando los datos de la prenda.' });
@@ -667,16 +705,82 @@ export const CatalogoStockView = () => {
       if (varExistente) {
         await supabase
           .from('stock_sucursal')
-          .upsert({
-            variante_id: varExistente.id,
-            sucursal_id: sucursalEfectivaId,
-            cantidad: 0
-          }, { onConflict: 'variante_id,sucursal_id' });
+          .upsert(
+            {
+              variante_id: varExistente.id,
+              sucursal_id: sucursalEfectivaId,
+              cantidad: 0
+            },
+            { onConflict: 'variante_id,sucursal_id' }
+          );
       }
     }
 
     setNuevoColor('');
-    await cargarProductos();
+    await cargarProductos(productoSeleccionado.id);
+    setMensaje({ tipo: 'exito', texto: `Color "${colorFormateado}" agregado sin borrar el producto.` });
+  };
+
+  const handleAgregarTalle = async () => {
+    if (!productoSeleccionado || !nuevoTalleId || !sucursalEfectivaId) return;
+    const talleObj = talles.find((t) => t.id === nuevoTalleId);
+    if (!talleObj) return;
+
+    const coloresBase =
+      coloresAgrupados.length > 0
+        ? coloresAgrupados
+        : ['Negro'];
+
+    setAgregandoTalle(true);
+    try {
+      for (const colorItem of coloresBase) {
+        let { data: varExistente } = await supabase
+          .from('variantes')
+          .select('*')
+          .eq('producto_id', productoSeleccionado.id)
+          .eq('talle_id', talleObj.id)
+          .ilike('color', colorItem)
+          .maybeSingle();
+
+        if (!varExistente) {
+          const skuGenerado = `${productoSeleccionado.nombre.replace(/\s+/g, '').substring(0, 4).toUpperCase()}-${colorItem.substring(0, 3).toUpperCase()}-${talleObj.etiqueta}-${Date.now().toString().slice(-4)}`;
+
+          const { data: varNueva, error: varErr } = await supabase
+            .from('variantes')
+            .insert({
+              producto_id: productoSeleccionado.id,
+              talle_id: talleObj.id,
+              color: colorItem,
+              sku_interno: skuGenerado
+            })
+            .select()
+            .single();
+
+          if (varErr) throw varErr;
+          varExistente = varNueva;
+        }
+
+        if (varExistente) {
+          await supabase
+            .from('stock_sucursal')
+            .upsert(
+              {
+                variante_id: varExistente.id,
+                sucursal_id: sucursalEfectivaId,
+                cantidad: 0
+              },
+              { onConflict: 'variante_id,sucursal_id' }
+            );
+        }
+      }
+
+      await cargarProductos(productoSeleccionado.id);
+      setMensaje({ tipo: 'exito', texto: `Talle "${talleObj.etiqueta}" agregado sin borrar el producto.` });
+    } catch (err: any) {
+      setMensaje({ tipo: 'error', texto: err.message || 'Error agregando talle.' });
+    } finally {
+      setAgregandoTalle(false);
+    }
   };
 
   const handleEliminarColorDeMatriz = async (colorAEliminar: string) => {
@@ -708,7 +812,7 @@ export const CatalogoStockView = () => {
       }
     }
 
-    await cargarProductos();
+    await cargarProductos(productoSeleccionado.id);
   };
 
   const handleGuardarStock = async () => {
@@ -733,12 +837,15 @@ export const CatalogoStockView = () => {
 
         await supabase
           .from('stock_sucursal')
-          .upsert({
-            variante_id: variante.id,
-            sucursal_id: sucursalEfectivaId,
-            cantidad: finalCalculado,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'variante_id,sucursal_id' });
+          .upsert(
+            {
+              variante_id: variante.id,
+              sucursal_id: sucursalEfectivaId,
+              cantidad: finalCalculado,
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'variante_id,sucursal_id' }
+          );
       }
 
       if (cambiosLog.length > 0 && empresa?.id) {
@@ -753,7 +860,7 @@ export const CatalogoStockView = () => {
       }
 
       setMensaje({ tipo: 'exito', texto: `¡Stock guardado en ${sucursalEfectivaNombre}!` });
-      await cargarProductos();
+      await cargarProductos(productoSeleccionado.id);
     } catch (err: any) {
       setMensaje({ tipo: 'error', texto: err.message || 'Error guardando stock.' });
     } finally {
@@ -819,6 +926,7 @@ export const CatalogoStockView = () => {
                 if (alcanzoLimiteGratis) return;
                 setMostrarModalNuevo(true);
                 setErrorModal(null);
+                setTallesSeleccionadosIds([]);
                 setColoresSeleccionados([]);
                 setColorInputModal('');
                 setNuevoEsConcesion(false);
@@ -827,7 +935,7 @@ export const CatalogoStockView = () => {
                 setNuevoPorcentajeConcesion('70');
                 setNuevoMontoFijoConcesion('');
                 const catInicial = categorias[0]?.id || '';
-                handleCambiarCategoriaModal(catInicial);
+                handleCambiarCategoriaModal(catInicial, false);
               }}
               className="bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
             >
@@ -989,27 +1097,52 @@ export const CatalogoStockView = () => {
                 </div>
               </div>
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Agregar otro color (ej. Blanco, Washed, Gris)"
-                  value={nuevoColor}
-                  onChange={(e) => setNuevoColor(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAgregarColor();
-                    }
-                  }}
-                  className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white flex-1 focus:outline-none focus:border-sky-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleAgregarColor}
-                  className="bg-slate-800 hover:bg-slate-700 text-white font-bold px-4 py-2 rounded-lg text-xs cursor-pointer transition-colors"
-                >
-                  + Color
-                </button>
+              {/* Agregar color y/o talle en caliente sin borrar el producto */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Agregar color (ej. Blanco, Washed, Gris)"
+                    value={nuevoColor}
+                    onChange={(e) => setNuevoColor(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAgregarColor();
+                      }
+                    }}
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white flex-1 focus:outline-none focus:border-sky-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAgregarColor}
+                    className="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3.5 py-2 rounded-lg text-xs cursor-pointer transition-colors shrink-0"
+                  >
+                    + Color
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <select
+                    value={nuevoTalleId}
+                    onChange={(e) => setNuevoTalleId(e.target.value)}
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white flex-1 focus:outline-none focus:border-sky-500"
+                  >
+                    {talles.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.tipo_curva === 'unico' ? `Único (${t.etiqueta})` : `Talle ${t.etiqueta}`}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={agregandoTalle || !nuevoTalleId}
+                    onClick={handleAgregarTalle}
+                    className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-sky-400 font-bold px-3.5 py-2 rounded-lg text-xs cursor-pointer transition-colors shrink-0"
+                  >
+                    {agregandoTalle ? '...' : '+ Talle'}
+                  </button>
+                </div>
               </div>
 
               <div className="overflow-x-auto border border-slate-800 rounded-xl">
@@ -1194,23 +1327,20 @@ export const CatalogoStockView = () => {
                       </span>
                       {editTipoConcesion === 'monto_fijo' ? (
                         <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
                           placeholder="Ej. 15000"
                           value={editMontoFijoConcesion}
-                          onChange={(e) => setEditMontoFijoConcesion(e.target.value)}
-                          className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                          onChange={(e) => setEditMontoFijoConcesion(sanitizarDecimal(e.target.value))}
+                          className={`w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right ${CLASES_SIN_FLECHAS}`}
                         />
                       ) : (
                         <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.5"
+                          type="text"
+                          inputMode="decimal"
                           value={editPorcentajeConcesion}
-                          onChange={(e) => setEditPorcentajeConcesion(e.target.value)}
-                          className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                          onChange={(e) => setEditPorcentajeConcesion(sanitizarDecimal(e.target.value))}
+                          className={`w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right ${CLASES_SIN_FLECHAS}`}
                         />
                       )}
                     </div>
@@ -1240,24 +1370,24 @@ export const CatalogoStockView = () => {
                     Costo <span className="text-slate-500 font-normal">(Opcional)</span>
                   </label>
                   <input
-                    type="number"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     placeholder="Opcional"
                     value={editCosto}
-                    onChange={(e) => setEditCosto(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                    onChange={(e) => setEditCosto(sanitizarDecimal(e.target.value))}
+                    className={`w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500 ${CLASES_SIN_FLECHAS}`}
                   />
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-slate-400 mb-1">Precio Venta ($)</label>
                   <input
-                    type="number"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     required
                     value={editPrecioVenta}
-                    onChange={(e) => setEditPrecioVenta(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                    onChange={(e) => setEditPrecioVenta(sanitizarDecimal(e.target.value))}
+                    className={`w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500 ${CLASES_SIN_FLECHAS}`}
                   />
                 </div>
               </div>
@@ -1369,7 +1499,7 @@ export const CatalogoStockView = () => {
                 {categorias.length > 0 && (
                   <select
                     value={nuevaCategoriaId}
-                    onChange={(e) => handleCambiarCategoriaModal(e.target.value)}
+                    onChange={(e) => handleCambiarCategoriaModal(e.target.value, true)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
                   >
                     {categorias.map((c) => (
@@ -1440,23 +1570,20 @@ export const CatalogoStockView = () => {
                       </span>
                       {nuevoTipoConcesion === 'monto_fijo' ? (
                         <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
                           placeholder="Ej. 15000"
                           value={nuevoMontoFijoConcesion}
-                          onChange={(e) => setNuevoMontoFijoConcesion(e.target.value)}
-                          className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                          onChange={(e) => setNuevoMontoFijoConcesion(sanitizarDecimal(e.target.value))}
+                          className={`w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right ${CLASES_SIN_FLECHAS}`}
                         />
                       ) : (
                         <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.5"
+                          type="text"
+                          inputMode="decimal"
                           value={nuevoPorcentajeConcesion}
-                          onChange={(e) => setNuevoPorcentajeConcesion(e.target.value)}
-                          className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right"
+                          onChange={(e) => setNuevoPorcentajeConcesion(sanitizarDecimal(e.target.value))}
+                          className={`w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono font-bold text-right ${CLASES_SIN_FLECHAS}`}
                         />
                       )}
                     </div>
@@ -1492,16 +1619,17 @@ export const CatalogoStockView = () => {
                       type="button"
                       onClick={() => {
                         const todos = tallesDisponiblesModal.map((t) => t.id);
-                        if (tallesSeleccionadosIds.length === todos.length) {
-                          setTallesSeleccionadosIds([]);
+                        const todosMarcados = todos.every((id) => tallesSeleccionadosIds.includes(id));
+                        if (todosMarcados) {
+                          setTallesSeleccionadosIds((prev) => prev.filter((id) => !todos.includes(id)));
                         } else {
-                          setTallesSeleccionadosIds(todos);
+                          setTallesSeleccionadosIds((prev) => Array.from(new Set([...prev, ...todos])));
                         }
                       }}
                       className="text-[11px] text-sky-400 hover:underline font-semibold cursor-pointer"
                     >
-                      {tallesSeleccionadosIds.length === tallesDisponiblesModal.length
-                        ? 'Desmarcar todos'
+                      {tallesDisponiblesModal.every((t) => tallesSeleccionadosIds.includes(t.id))
+                        ? 'Desmarcar curva'
                         : 'Marcar todos'}
                     </button>
                   )}
@@ -1612,25 +1740,25 @@ export const CatalogoStockView = () => {
                     Costo <span className="text-slate-500 font-normal">(Opcional)</span>
                   </label>
                   <input
-                    type="number"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     placeholder="Dejar vacío si no se sabe"
                     value={nuevoCosto}
-                    onChange={(e) => setNuevoCosto(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                    onChange={(e) => setNuevoCosto(sanitizarDecimal(e.target.value))}
+                    className={`w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500 ${CLASES_SIN_FLECHAS}`}
                   />
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-slate-400 mb-1">Precio Venta ({sucursalEfectivaNombre}) ($)</label>
                   <input
-                    type="number"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     required
                     placeholder="Ej. 35000"
                     value={nuevoPrecioVenta}
-                    onChange={(e) => setNuevoPrecioVenta(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                    onChange={(e) => setNuevoPrecioVenta(sanitizarDecimal(e.target.value))}
+                    className={`w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-500 ${CLASES_SIN_FLECHAS}`}
                   />
                 </div>
               </div>
