@@ -284,19 +284,8 @@ export const CatalogoStockView = () => {
   const handleCambiarCategoriaModal = (catId: string, acumularExistentes = true) => {
     setNuevaCategoriaId(catId);
     setErrorModal(null);
-    const curva = obtenerTipoCurvaPorCategoria(catId);
-    const disponibles = obtenerTallesParaCurva(curva);
-
-    const idsSugeridos =
-      curva === 'unico'
-        ? disponibles.filter((t) => t.tipo_curva === 'unico').map((t) => t.id)
-        : disponibles.map((t) => t.id);
-    const finalIds = idsSugeridos.length > 0 ? idsSugeridos : disponibles.map((t) => t.id);
-
-    if (acumularExistentes) {
-      setTallesSeleccionadosIds((prev) => Array.from(new Set([...prev, ...finalIds])));
-    } else {
-      setTallesSeleccionadosIds(finalIds);
+    if (!acumularExistentes) {
+      setTallesSeleccionadosIds([]);
     }
   };
 
