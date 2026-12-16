@@ -91,6 +91,7 @@ export interface Variante {
   color: string;
   talle_id: string;
   sku_interno?: string;
+  barcode?: string | null;
   tiendanube_product_id?: number | null;
   tiendanube_variant_id?: number | null;
   activo: boolean;

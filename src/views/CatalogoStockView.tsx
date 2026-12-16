@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import JsBarcode from 'jsbarcode';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { registrarAuditoria } from '../lib/auditoria';
@@ -13,7 +14,10 @@ import {
   Loader2,
   Edit2,
   Trash2,
-  X
+  X,
+  Barcode,
+  Printer,
+  Sparkles
 } from 'lucide-react';
 
 interface TalleCatalogo {
@@ -30,6 +34,13 @@ interface ProveedorSimple {
   porcentaje_defecto: number;
 }
 
+interface EtiquetaActiva {
+  productoNombre: string;
+  varianteTexto: string;
+  barcode: string;
+  stockInicial: number;
+}
+
 const COLORES_SUGERIDOS = ['Negro', 'Blanco', 'Gris', 'Arena', 'Azul', 'Verde'];
 const LIMITE_PRODUCTOS_GRATIS = 5;
 
@@ -38,6 +49,48 @@ const sanitizarDecimal = (valor: string) =>
 
 const CLASES_SIN_FLECHAS =
   '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none';
+
+const Etiqueta40x25 = ({
+  productoNombre,
+  varianteTexto,
+  barcode
+}: {
+  productoNombre: string;
+  varianteTexto: string;
+  barcode: string;
+}) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    if (svgRef.current && barcode) {
+      try {
+        JsBarcode(svgRef.current, barcode, {
+          format: 'CODE128',
+          width: 1.4,
+          height: 32,
+          displayValue: true,
+          fontSize: 10,
+          margin: 0,
+          background: '#ffffff',
+          lineColor: '#000000'
+        });
+      } catch {
+        // Si el código tiene caracteres incompatibles, evitamos romper el render
+      }
+    }
+  }, [barcode]);
+
+  return (
+    <div className="gemi-label-40x25 bg-white text-black flex flex-col items-center justify-between overflow-hidden">
+      <div className="w-full truncate text-center text-[7pt] font-bold uppercase leading-tight">
+        {productoNombre} · {varianteTexto}
+      </div>
+      <div className="w-full flex-1 flex items-center justify-center px-[3mm]">
+        <svg ref={svgRef} className="max-w-full max-h-full" />
+      </div>
+    </div>
+  );
+};
 
 export const CatalogoStockView = () => {
   const { perfil, sucursalActiva, empresa } = useAuth();
@@ -56,11 +109,9 @@ export const CatalogoStockView = () => {
   const [agregandoTalle, setAgregandoTalle] = useState(false);
   const [busqueda, setBusqueda] = useState('');
 
-  // Alta rápida de categoría para la sucursal activa
   const [nuevaCatNombre, setNuevaCatNombre] = useState('');
   const [creandoCat, setCreandoCat] = useState(false);
 
-  // Estados Modal Nuevo Producto
   const [mostrarModalNuevo, setMostrarModalNuevo] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevaCategoriaId, setNuevaCategoriaId] = useState('');
@@ -77,7 +128,6 @@ export const CatalogoStockView = () => {
   const [creandoProducto, setCreandoProducto] = useState(false);
   const [errorModal, setErrorModal] = useState<string | null>(null);
 
-  // Estados Modal Editar Producto
   const [mostrarModalEditar, setMostrarModalEditar] = useState(false);
   const [editNombre, setEditNombre] = useState('');
   const [editCategoriaId, setEditCategoriaId] = useState('');
@@ -90,11 +140,16 @@ export const CatalogoStockView = () => {
   const [editMontoFijoConcesion, setEditMontoFijoConcesion] = useState('');
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
 
-  // Estados Modal Eliminar Producto
   const [mostrarModalEliminar, setMostrarModalEliminar] = useState(false);
   const [eliminandoProducto, setEliminandoProducto] = useState(false);
 
   const [matrizValores, setMatrizValores] = useState<{ [varianteId: string]: string }>({});
+  const [codigosBarras, setCodigosBarras] = useState<{ [varianteId: string]: string }>({});
+  const [generandoBarcodeId, setGenerandoBarcodeId] = useState<string | null>(null);
+
+  const [etiquetaActiva, setEtiquetaActiva] = useState<EtiquetaActiva | null>(null);
+  const [copiasEtiqueta, setCopiasEtiqueta] = useState<number>(1);
+
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
 
@@ -175,6 +230,7 @@ export const CatalogoStockView = () => {
           id,
           color,
           sku_interno,
+          barcode,
           talle_id,
           talles_catalogo (id, etiqueta, orden, tipo_curva),
           stock_sucursal (cantidad, sucursal_id)
@@ -254,12 +310,53 @@ export const CatalogoStockView = () => {
   };
 
   const cargarMatrizValores = (prod: any) => {
-    const mapa: { [key: string]: string } = {};
+    const mapaStock: { [key: string]: string } = {};
+    const mapaBarcodes: { [key: string]: string } = {};
     prod.variantes?.forEach((v: any) => {
       const stock = v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalEfectivaId)?.cantidad || 0;
-      mapa[v.id] = stock > 0 ? String(stock) : '';
+      mapaStock[v.id] = stock > 0 ? String(stock) : '';
+      mapaBarcodes[v.id] = v.barcode || '';
     });
-    setMatrizValores(mapa);
+    setMatrizValores(mapaStock);
+    setCodigosBarras(mapaBarcodes);
+  };
+
+  const handleGenerarBarcodeVariante = async (varianteId: string) => {
+    setGenerandoBarcodeId(varianteId);
+    setMensaje(null);
+    const { data, error } = await supabase.rpc('generate_internal_barcode');
+    setGenerandoBarcodeId(null);
+
+    if (error || !data) {
+      const fallback = `20${Date.now().toString().slice(-8)}`;
+      setCodigosBarras((prev) => ({ ...prev, [varianteId]: fallback }));
+      return;
+    }
+
+    setCodigosBarras((prev) => ({ ...prev, [varianteId]: String(data) }));
+  };
+
+  const abrirModalEtiqueta = (variante: any) => {
+    if (!productoSeleccionado) return;
+    const codigoActual = (codigosBarras[variante.id] ?? variante.barcode ?? '').trim();
+    if (!codigoActual) {
+      setMensaje({
+        tipo: 'error',
+        texto: 'Primero cargá o generá un código de barras para esa variante y guardá.'
+      });
+      return;
+    }
+    const stockActual =
+      variante.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalEfectivaId)?.cantidad || 0;
+    const textoVariante = `${variante.color} · T.${variante.talles_catalogo?.etiqueta || 'U'}`;
+
+    setCopiasEtiqueta(stockActual > 0 ? stockActual : 1);
+    setEtiquetaActiva({
+      productoNombre: productoSeleccionado.nombre,
+      varianteTexto: textoVariante,
+      barcode: codigoActual,
+      stockInicial: stockActual
+    });
   };
 
   const obtenerTipoCurvaPorCategoria = (catId: string): 'superior' | 'numerico' | 'unico' => {
@@ -813,6 +910,25 @@ export const CatalogoStockView = () => {
       const cambiosLog: string[] = [];
 
       for (const variante of productoSeleccionado.variantes || []) {
+        const barcodeLimpio = (codigosBarras[variante.id] ?? variante.barcode ?? '').trim() || null;
+        const barcodeAnterior = (variante.barcode || '').trim() || null;
+
+        if (barcodeLimpio !== barcodeAnterior) {
+          const { error: errBarcode } = await supabase
+            .from('variantes')
+            .update({ barcode: barcodeLimpio })
+            .eq('id', variante.id);
+
+          if (errBarcode) {
+            if (errBarcode.code === '23505') {
+              throw new Error(
+                `El código "${barcodeLimpio}" ya está asignado a otra variante (${variante.color} · T.${variante.talles_catalogo?.etiqueta || 'U'}).`
+              );
+            }
+            throw errBarcode;
+          }
+        }
+
         const textoValor = matrizValores[variante.id] ?? '';
         const valorInput = textoValor === '' ? 0 : parseInt(textoValor, 10) || 0;
         const stockActual = variante.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalEfectivaId)?.cantidad || 0;
@@ -848,7 +964,7 @@ export const CatalogoStockView = () => {
         });
       }
 
-      setMensaje({ tipo: 'exito', texto: `¡Stock guardado en ${sucursalEfectivaNombre}!` });
+      setMensaje({ tipo: 'exito', texto: `¡Stock y códigos de barras guardados en ${sucursalEfectivaNombre}!` });
       await cargarProductos(productoSeleccionado.id);
     } catch (err: any) {
       setMensaje({ tipo: 'error', texto: err.message || 'Error guardando stock.' });
@@ -1086,7 +1202,6 @@ export const CatalogoStockView = () => {
                 </div>
               </div>
 
-              {/* Agregar color y/o talle en caliente sin borrar el producto */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="flex gap-2">
                   <input
@@ -1180,24 +1295,69 @@ export const CatalogoStockView = () => {
                               return <td key={t.id} className="text-center text-slate-600">-</td>;
                             }
 
+                            const codigoActual = codigosBarras[variante.id] ?? '';
+
                             return (
-                              <td key={t.id} className="px-2 py-2 text-center">
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
-                                  placeholder="0"
-                                  value={matrizValores[variante.id] ?? ''}
-                                  onChange={(e) => {
-                                    const soloDigitos = e.target.value.replace(/\D/g, '');
-                                    const limpio = soloDigitos === '' ? '' : String(parseInt(soloDigitos, 10));
-                                    setMatrizValores({
-                                      ...matrizValores,
-                                      [variante.id]: limpio
-                                    });
-                                  }}
-                                  className="w-16 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded px-2 py-1.5 text-center text-white placeholder-slate-600 font-mono font-bold text-xs focus:outline-none"
-                                />
+                              <td key={t.id} className="px-2 py-2 text-center align-top">
+                                <div className="flex flex-col items-center gap-1 min-w-[116px]">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    placeholder="0"
+                                    value={matrizValores[variante.id] ?? ''}
+                                    onChange={(e) => {
+                                      const soloDigitos = e.target.value.replace(/\D/g, '');
+                                      const limpio = soloDigitos === '' ? '' : String(parseInt(soloDigitos, 10));
+                                      setMatrizValores({
+                                        ...matrizValores,
+                                        [variante.id]: limpio
+                                      });
+                                    }}
+                                    className="w-16 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded px-2 py-1 text-center text-white placeholder-slate-600 font-mono font-bold text-xs focus:outline-none"
+                                  />
+
+                                  <div className="flex items-center gap-1 w-full">
+                                    <Barcode className="w-3 h-3 text-slate-500 shrink-0" />
+                                    <input
+                                      type="text"
+                                      placeholder="Código"
+                                      value={codigoActual}
+                                      onChange={(e) =>
+                                        setCodigosBarras({
+                                          ...codigosBarras,
+                                          [variante.id]: e.target.value.trim()
+                                        })
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') e.preventDefault();
+                                      }}
+                                      className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded px-1.5 py-0.5 text-[10px] font-mono text-sky-300 placeholder-slate-600 focus:outline-none"
+                                    />
+                                  </div>
+
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={generandoBarcodeId === variante.id}
+                                      onClick={() => handleGenerarBarcodeVariante(variante.id)}
+                                      title="Generar código interno único"
+                                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                    >
+                                      <Sparkles className="w-2.5 h-2.5" />
+                                      {generandoBarcodeId === variante.id ? '...' : 'Gen'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirModalEtiqueta(variante)}
+                                      title="Ver / imprimir etiqueta 40x25 mm"
+                                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                    >
+                                      <Printer className="w-2.5 h-2.5" />
+                                      4x2.5
+                                    </button>
+                                  </div>
+                                </div>
                               </td>
                             );
                           })}
@@ -1215,7 +1375,7 @@ export const CatalogoStockView = () => {
                   className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white font-extrabold px-6 py-2.5 rounded-lg text-xs flex items-center gap-2 uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
                 >
                   <Save className="w-4 h-4" />
-                  {guardando ? 'Guardando...' : `Guardar Stock en ${sucursalEfectivaNombre}`}
+                  {guardando ? 'Guardando...' : `Guardar Stock y Códigos en ${sucursalEfectivaNombre}`}
                 </button>
               </div>
             </>
@@ -1226,6 +1386,121 @@ export const CatalogoStockView = () => {
           )}
         </div>
       </div>
+
+      {/* MODAL ETIQUETA 40x25 mm (4 x 2,5 cm) */}
+      {etiquetaActiva && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 gemi-print-reset">
+          <style>{`
+            .gemi-label-40x25 {
+              width: 40mm;
+              height: 25mm;
+              padding: 1.8mm 2mm;
+              box-sizing: border-box;
+              border: 1px dashed #64748b;
+            }
+            @media print {
+              @page {
+                size: 40mm 25mm;
+                margin: 0;
+              }
+              body * {
+                visibility: hidden;
+              }
+              .gemi-print-area, .gemi-print-area * {
+                visibility: visible;
+              }
+              .gemi-print-area {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 40mm;
+              }
+              .gemi-label-40x25 {
+                border: none;
+                page-break-after: always;
+                break-after: page;
+              }
+            }
+          `}</style>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl gemi-print-reset">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-black uppercase text-white flex items-center gap-2">
+                  <Printer className="w-4 h-4 text-emerald-400" />
+                  Etiqueta 4 x 2,5 cm (40×25 mm)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {etiquetaActiva.productoNombre} ({etiquetaActiva.varianteTexto})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEtiquetaActiva(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <label className="font-bold uppercase text-slate-400">
+                Cantidad de etiquetas:
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={copiasEtiqueta}
+                  onChange={(e) => setCopiasEtiqueta(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold text-center"
+                />
+                {etiquetaActiva.stockInicial > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCopiasEtiqueta(etiquetaActiva.stockInicial)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 font-bold text-[11px] cursor-pointer"
+                  >
+                    Usar stock ({etiquetaActiva.stockInicial})
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-wrap justify-center gap-2 max-h-60 overflow-y-auto">
+              <div className="gemi-print-area">
+                {Array.from({ length: copiasEtiqueta }).map((_, i) => (
+                  <Etiqueta40x25
+                    key={i}
+                    productoNombre={etiquetaActiva.productoNombre}
+                    varianteTexto={etiquetaActiva.varianteTexto}
+                    barcode={etiquetaActiva.barcode}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEtiquetaActiva(null)}
+                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg font-semibold text-xs cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-lg text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Imprimir / Guardar PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL EDITAR PRODUCTO */}
       {mostrarModalEditar && puedeGestionarCatalogo && (

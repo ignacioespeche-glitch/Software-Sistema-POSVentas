@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { guardarVentaOffline } from '../lib/offlineSync';
@@ -23,7 +23,8 @@ import {
   Send,
   Lock,
   FileCheck2,
-  Loader2
+  Loader2,
+  Barcode
 } from 'lucide-react';
 
 interface CarritoItem {
@@ -55,6 +56,9 @@ export const PosView = () => {
 
   const [productos, setProductos] = useState<any[]>([]);
   const [busqueda, setBusqueda] = useState('');
+  const [codigoEscaneo, setCodigoEscaneo] = useState('');
+  const scannerInputRef = useRef<HTMLInputElement>(null);
+
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todos');
   const [categorias, setCategorias] = useState<any[]>([]);
 
@@ -185,6 +189,7 @@ export const PosView = () => {
               id,
               color,
               sku_interno,
+              barcode,
               talles_catalogo (etiqueta, orden),
               stock_sucursal (cantidad, sucursal_id)
             )
@@ -392,6 +397,38 @@ export const PosView = () => {
     );
 
     setProductoSeleccionado(null);
+  };
+
+  const handleBuscarPorCodigoBarras = (e: React.FormEvent) => {
+    e.preventDefault();
+    const codigoLimpio = codigoEscaneo.trim();
+    if (!codigoLimpio) return;
+
+    setMensajePos(null);
+
+    let varianteEncontrada: any = null;
+    let productoEncontrado: any = null;
+
+    for (const prod of productos) {
+      const match = (prod.variantes || []).find(
+        (v: any) => (v.barcode || '').trim() === codigoLimpio
+      );
+      if (match) {
+        varianteEncontrada = match;
+        productoEncontrado = prod;
+        break;
+      }
+    }
+
+    setCodigoEscaneo('');
+    scannerInputRef.current?.focus();
+
+    if (!varianteEncontrada || !productoEncontrado) {
+      setMensajePos(`Código de barras no encontrado en ${sucursalActiva?.nombre || 'la sucursal'}: ${codigoLimpio}`);
+      return;
+    }
+
+    agregarItemAlCarrito(varianteEncontrada, productoEncontrado);
   };
 
   const modificarCantidad = (varianteId: string, delta: number) => {
@@ -870,6 +907,30 @@ export const PosView = () => {
           </button>
         </div>
 
+        {/* Lector / Ingreso manual de código de barras + Enter */}
+        <form
+          onSubmit={handleBuscarPorCodigoBarras}
+          className="bg-slate-900 border border-sky-500/30 rounded-xl p-2.5 flex flex-col sm:flex-row gap-2"
+        >
+          <div className="relative flex-1">
+            <Barcode className="w-4 h-4 absolute left-3 top-2.5 text-sky-400" />
+            <input
+              ref={scannerInputRef}
+              type="text"
+              placeholder="Escanear o escribir código de barras y apretar Enter..."
+              value={codigoEscaneo}
+              onChange={(e) => setCodigoEscaneo(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-4 py-2 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors shrink-0"
+          >
+            Sumar Código
+          </button>
+        </form>
+
         {!cajaActiva && (
           <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 p-3 rounded-lg flex items-center gap-2 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1141,6 +1202,11 @@ export const PosView = () => {
                       <span className="text-xs bg-slate-800 px-2 py-0.5 rounded text-sky-400 font-bold">
                         Talle {v.talles_catalogo?.etiqueta}
                       </span>
+                      {v.barcode && (
+                        <span className="ml-2 text-[10px] font-mono text-slate-500">
+                          #{v.barcode}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3">
@@ -1666,7 +1732,7 @@ export const PosView = () => {
                       {(contextoTicketSeleccionado.reservaCercana.reservas_detalle || []).map(
                         (rd: any, rIdx: number) => (
                           <p key={rIdx} className="text-slate-300">
-                            • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                            - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                             {rd.variantes?.talles_catalogo?.etiqueta || ''})
                           </p>
                         )
