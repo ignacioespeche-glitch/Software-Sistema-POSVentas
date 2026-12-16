@@ -41,7 +41,9 @@ import {
   Plus,
   MessageCircle,
   CheckCircle2,
-  UserPlus
+  UserPlus,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -62,6 +64,8 @@ const RUTA_POR_ACCESO: Record<string, string> = {
   tareas: '/tareas',
   calendario: '/calendario'
 };
+
+const LIMITE_FILAS_PRENDAS_SUCURSAL = 8;
 
 interface MetricaMes {
   anio: number;
@@ -147,6 +151,7 @@ export const AdminView = () => {
   const [guardandoSeguridad, setGuardandoSeguridad] = useState(false);
 
   const [busquedaMatrizStock, setBusquedaMatrizStock] = useState<string>('');
+  const [verTodasPrendasSucursal, setVerTodasPrendasSucursal] = useState<boolean>(false);
 
   const anioActual = new Date().getFullYear();
   const [anioSeleccionado, setAnioSeleccionado] = useState<number>(anioActual);
@@ -1197,6 +1202,28 @@ export const AdminView = () => {
     return true;
   });
 
+  // Filas planas para "Tus Prendas por Sucursal" con soporte de colapsado / Leer más...
+  const filasPrendasSucursal = productosConStock.flatMap((prod) =>
+    (prod.variantes || [])
+      .filter((v: any) => {
+        if (!busquedaMatrizStock.trim()) return true;
+        const termino = busquedaMatrizStock.toLowerCase().trim();
+        const coincideNombre = prod.nombre?.toLowerCase().includes(termino);
+        const coincideColor = v.color?.toLowerCase().includes(termino);
+        const coincideTalle = v.talles_catalogo?.etiqueta?.toLowerCase().includes(termino);
+        return coincideNombre || coincideColor || coincideTalle;
+      })
+      .map((v: any) => ({ prod, v }))
+  );
+
+  const hayBusquedaPrendas = Boolean(busquedaMatrizStock.trim());
+  const superaLimitePrendas = !hayBusquedaPrendas && filasPrendasSucursal.length > LIMITE_FILAS_PRENDAS_SUCURSAL;
+  const filasPrendasVisibles =
+    hayBusquedaPrendas || verTodasPrendasSucursal
+      ? filasPrendasSucursal
+      : filasPrendasSucursal.slice(0, LIMITE_FILAS_PRENDAS_SUCURSAL);
+  const filasOcultasPrendas = Math.max(0, filasPrendasSucursal.length - LIMITE_FILAS_PRENDAS_SUCURSAL);
+
   const contextoTicketAudit = ventaSeleccionada
     ? obtenerContextoAuditoriaTicket(ventaSeleccionada)
     : null;
@@ -1207,7 +1234,7 @@ export const AdminView = () => {
         <div>
           <h1 className="text-2xl font-black uppercase tracking-wide text-white flex items-center gap-2">
             <BarChart3 className="w-6 h-6 text-sky-400" />
-            {esAdmin ? 'Panel Ejecutivo & Métricas de Marca' : 'Panel de Encargado'}
+            {esAdmin ? 'RESUMEN DEL NEGOCIO' : 'Panel de Encargado'}
           </h1>
           <p className="text-sm text-slate-400">
             {esAdmin
@@ -1277,13 +1304,13 @@ export const AdminView = () => {
             </div>
           </div>
 
-          {/* PROVEEDORES & LIQUIDACIONES A CONCESIONANTES */}
+          {/* INFORMACION DE PROVEEDORES */}
           <div id="proveedores-concesiones" className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
               <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
                   <Truck className="w-5 h-5 text-amber-400" />
-                  Proveedores & Productos a Concesión
+                  INFORMACION DE PROVEEDORES
                 </h2>
                 <p className="text-xs text-slate-400">
                   Cargá proveedores y definí el <strong>porcentaje (%) o monto fijo ($)</strong> directamente en cada prenda desde <strong>Tus Prendas</strong>.
@@ -1549,13 +1576,13 @@ export const AdminView = () => {
             )}
           </div>
 
-          {/* Accesos Directos de la Barra Superior (Máximo 3 elegibles + 2 fijos) */}
+          {/* ACCESOS DIRECTOS A LA BARRA SUPERIOR */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
                   <Pin className="w-5 h-5 text-sky-400" />
-                  Accesos Directos de la Barra Superior
+                  ACCESOS DIRECTOS A LA BARRA SUPERIOR
                 </h2>
                 <p className="text-xs text-slate-400">
                   Elegí hasta <strong>3 secciones</strong> para tenerlas siempre a mano arriba (además de <strong>GEMI AI</strong> y <strong>Panel Admin</strong> que quedan fijos).
@@ -1605,13 +1632,13 @@ export const AdminView = () => {
             </div>
           </div>
 
-          {/* Integraciones E-Commerce */}
+          {/* INTEGRACION TIENDANUBE/API */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
               <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
                   <Globe className="w-5 h-5 text-sky-400" />
-                  Tienda Online & Sincronización Automática de Stock
+                  INTEGRACION TIENDANUBE/API
                 </h2>
                 <p className="text-xs text-slate-400">
                   Emparejá todo tu catálogo en 1 clic sin cargar SKU a mano y descontá stock automático ante cada venta web.
@@ -1763,12 +1790,12 @@ export const AdminView = () => {
         </>
       )}
 
-      {/* 1. Auditoría de Cajas & Turnos */}
+      {/* HISTORIAL DE APERTURA/CIERRE DE CAJA */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div>
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
             <WalletCards className="w-5 h-5 text-emerald-400" />
-            Auditoría de Cajas & Turnos
+            HISTORIAL DE APERTURA/CIERRE DE CAJA
           </h2>
           <p className="text-xs text-slate-400">
             Registro histórico de aperturas, cierres, responsables de turno y arqueo ciego.
@@ -1861,13 +1888,13 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* 2. Historial de Ventas Detallado */}
+      {/* TODAS TUS VENTAS */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
           <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
               <Receipt className="w-5 h-5 text-sky-400" />
-              Historial de Ventas Detallado (Auditoría)
+              TODAS TUS VENTAS
             </h2>
             <p className="text-xs text-slate-400">
               {mesFiltroActivo !== null
@@ -2012,13 +2039,13 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* 3. Trazabilidad de Traspasos */}
+      {/* HISTORIAL DE MOVIMIENTOS ENTRE LOCALES */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex justify-between items-center">
           <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
               <ArrowLeftRight className="w-5 h-5 text-sky-400" />
-              Trazabilidad de Traspasos & Rotación de Stock
+              HISTORIAL DE MOVIMIENTOS ENTRE LOCALES
             </h2>
             <p className="text-xs text-slate-400">
               Auditoría global de envíos entre locales con operadores emisores y receptores identificados.
@@ -2104,13 +2131,13 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* 4. Histórico Mensual */}
+      {/* VENTAS POR MES/AÑO */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
               <CalendarDays className="w-5 h-5 text-sky-400" />
-              Histórico Mensual & Comparativa Interanual
+              VENTAS POR MES/AÑO
             </h2>
             <p className="text-xs text-slate-400">
               Hacé clic sobre cualquier mes para filtrar el historial de tickets de ese período.
@@ -2212,12 +2239,12 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* 5. Mapa de Calor */}
+      {/* MAPA DE CALOR DE VENTAS */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex justify-between items-center">
           <div className="space-y-0.5">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Clock className="w-5 h-5 text-sky-400" /> Mapa de Calor de Ventas (09:00 a 22:00 hs)
+            <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
+              <Clock className="w-5 h-5 text-sky-400" /> MAPA DE CALOR DE VENTAS (09:00 a 22:00 hs)
             </h2>
             <p className="text-xs text-slate-400">
               Identifica los horarios y días de mayor afluencia en mostrador para organizar turnos del personal.
@@ -2273,15 +2300,15 @@ export const AdminView = () => {
         </div>
       </div>
 
-      {/* 6. Matriz de Stock Global */}
+      {/* TUS PRENDAS POR SUCURSAL */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Layers className="w-5 h-5 text-sky-400" /> Matriz de Stock Global por Sucursal
+            <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
+              <Layers className="w-5 h-5 text-sky-400" /> TUS PRENDAS POR SUCURSAL
             </h2>
             <p className="text-xs text-slate-400">
-              Visualización simultánea de existencias cruzando talles y colores en cada local.
+              Visualización simultánea de existencias cruzando talles y colores en cada local ({filasPrendasSucursal.length} combinaciones).
             </p>
           </div>
 
@@ -2319,60 +2346,82 @@ export const AdminView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {productosConStock.flatMap((prod) =>
-                (prod.variantes || [])
-                  .filter((v: any) => {
-                    if (!busquedaMatrizStock.trim()) return true;
-                    const termino = busquedaMatrizStock.toLowerCase().trim();
-                    const coincideNombre = prod.nombre?.toLowerCase().includes(termino);
-                    const coincideColor = v.color?.toLowerCase().includes(termino);
-                    const coincideTalle = v.talles_catalogo?.etiqueta?.toLowerCase().includes(termino);
-                    return coincideNombre || coincideColor || coincideTalle;
-                  })
-                  .map((v: any) => {
-                    let totalPrendaMarca = 0;
+              {filasPrendasVisibles.length === 0 ? (
+                <tr>
+                  <td colSpan={4 + sucursales.length} className="text-center py-6 text-slate-500">
+                    No se encontraron prendas con ese criterio.
+                  </td>
+                </tr>
+              ) : (
+                filasPrendasVisibles.map(({ prod, v }) => {
+                  let totalPrendaMarca = 0;
 
-                    return (
-                      <tr key={v.id} className="hover:bg-slate-800/30">
-                        <td className="px-4 py-2.5 font-bold text-white">{prod.nombre}</td>
-                        <td className="px-3 py-2.5 text-slate-300">{v.color}</td>
-                        <td className="px-3 py-2.5 text-sky-400 font-bold">
-                          {v.talles_catalogo?.tipo_curva === 'unico' ? 'Único' : `Talle ${v.talles_catalogo?.etiqueta}`}
-                        </td>
+                  return (
+                    <tr key={v.id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-2.5 font-bold text-white">{prod.nombre}</td>
+                      <td className="px-3 py-2.5 text-slate-300">{v.color}</td>
+                      <td className="px-3 py-2.5 text-sky-400 font-bold">
+                        {v.talles_catalogo?.tipo_curva === 'unico' ? 'Único' : `Talle ${v.talles_catalogo?.etiqueta}`}
+                      </td>
 
-                        {sucursales.map((s) => {
-                          const stockLocal = v.stock_sucursal?.find((st: any) => st.sucursal_id === s.id)?.cantidad || 0;
-                          totalPrendaMarca += stockLocal;
+                      {sucursales.map((s) => {
+                        const stockLocal = v.stock_sucursal?.find((st: any) => st.sucursal_id === s.id)?.cantidad || 0;
+                        totalPrendaMarca += stockLocal;
 
-                          return (
-                            <td key={s.id} className="px-3 py-2.5 text-center font-semibold">
-                              <span className={stockLocal > 0 ? 'text-slate-200' : 'text-slate-600'}>
-                                {stockLocal}
-                              </span>
-                            </td>
-                          );
-                        })}
+                        return (
+                          <td key={s.id} className="px-3 py-2.5 text-center font-semibold">
+                            <span className={stockLocal > 0 ? 'text-slate-200' : 'text-slate-600'}>
+                              {stockLocal}
+                            </span>
+                          </td>
+                        );
+                      })}
 
-                        <td className="px-3 py-2.5 text-right font-black text-emerald-400">
-                          {totalPrendaMarca} unid.
-                        </td>
-                      </tr>
-                    );
-                  })
+                      <td className="px-3 py-2.5 text-right font-black text-emerald-400">
+                        {totalPrendaMarca} unid.
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
+
+          {superaLimitePrendas && (
+            <div className="bg-slate-950/90 border-t border-slate-800 px-4 py-2.5 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">
+                {verTodasPrendasSucursal
+                  ? `Mostrando las ${filasPrendasSucursal.length} combinaciones`
+                  : `Mostrando ${LIMITE_FILAS_PRENDAS_SUCURSAL} de ${filasPrendasSucursal.length} combinaciones`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setVerTodasPrendasSucursal((prev) => !prev)}
+                className="text-xs font-black text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                {verTodasPrendasSucursal ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" /> Mostrar menos
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" /> Leer más... (+{filasOcultasPrendas})
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Personal, Control de Accesos y Reglas de Seguridad + Bitácora (Solo Admin) */}
+      {/* PERSONAL Y CONTROL DE ACCESOS + BITACORA DE AUDITORIA Y MOVIMIENTOS SENSIBLES (Solo Admin) */}
       {esAdmin && (
         <>
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-sky-400" /> Personal, Control de Accesos & Seguridad
+                <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
+                  <ShieldCheck className="w-5 h-5 text-sky-400" /> PERSONAL Y CONTROL DE ACCESOS
                 </h2>
                 <p className="text-xs text-slate-400">
                   Agregá integrantes nuevos, editá nombre, rol, teléfono o sucursal de cada empleado y definí el tope de descuento.
@@ -2727,9 +2776,9 @@ export const AdminView = () => {
 
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
             <div>
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <h2 className="text-base font-bold text-white flex items-center gap-2 uppercase">
                 <History className="w-5 h-5 text-amber-400" />
-                Bitácora de Auditoría & Movimientos Sensibles
+                BITACORA DE AUDITORIA Y MOVIMIENTOS SENSIBLES
               </h2>
               <p className="text-xs text-slate-400">
                 Registro inalterable de anulaciones de tickets, ajustes de stock manuales, cambios de cobro y descuentos autorizados.
@@ -2846,7 +2895,7 @@ export const AdminView = () => {
                 </p>
                 {(contextoTicketAudit.reservaCercana.reservas_detalle || []).map((rd: any, rIdx: number) => (
                   <p key={rIdx} className="text-slate-300">
-                    - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                    • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                     {rd.variantes?.talles_catalogo?.etiqueta || ''})
                   </p>
                 ))}
