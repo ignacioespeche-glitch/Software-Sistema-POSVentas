@@ -493,7 +493,7 @@ export const Navbar = () => {
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${cajaActiva ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
-              {cajaActiva ? 'Abierta' : 'Cerrada'}
+              {cajaActiva ? 'Caja Abierta' : 'Caja Cerrada'}
             </span>
 
             <div className="hidden 2xl:block text-right leading-tight">

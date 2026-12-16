@@ -499,7 +499,7 @@ export const PosView = () => {
   const handleConfirmarVenta = async () => {
     setErrorCobro(null);
     if (!cajaActiva || !sucursalActiva || !empresa?.id) {
-      setErrorCobro('La caja debe estar abierta para registrar ventas.');
+      setErrorCobro('La caja debe estar abierta en "Tu Caja" para registrar ventas.');
       return;
     }
     if (carritoActual.items.length === 0) {
@@ -873,7 +873,7 @@ export const PosView = () => {
         {!cajaActiva && (
           <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 p-3 rounded-lg flex items-center gap-2 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            La caja de {sucursalActiva?.nombre} está cerrada. Abrila desde la pestaña "Caja & Turnos" para registrar operaciones.
+            La caja de {sucursalActiva?.nombre} está cerrada. Abrila desde la sección "Tu Caja" para registrar operaciones.
           </div>
         )}
 
@@ -1666,7 +1666,7 @@ export const PosView = () => {
                       {(contextoTicketSeleccionado.reservaCercana.reservas_detalle || []).map(
                         (rd: any, rIdx: number) => (
                           <p key={rIdx} className="text-slate-300">
-                            - {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
+                            • {rd.cantidad}x {rd.variantes?.productos?.nombre || 'Prenda'} ({rd.variantes?.color || ''} · Talle{' '}
                             {rd.variantes?.talles_catalogo?.etiqueta || ''})
                           </p>
                         )
