@@ -5,7 +5,9 @@ import { registrarAuditoria } from '../lib/auditoria';
 import {
   RefreshCw,
   AlertOctagon,
-  CheckCircle2
+  CheckCircle2,
+  Search,
+  X
 } from 'lucide-react';
 
 interface PrendaVariante {
@@ -13,6 +15,7 @@ interface PrendaVariante {
   productoNombre: string;
   color: string;
   talle: string;
+  barcode?: string | null;
   precioVenta: number;
   stockActual: number;
 }
@@ -20,7 +23,17 @@ interface PrendaVariante {
 export const CambiosDevolucionesView = () => {
   const { perfil, empresa, sucursalActiva, cajaActiva } = useAuth();
 
+  const sucursalEfectivaId =
+    perfil?.rol === 'admin'
+      ? sucursalActiva?.id || perfil?.sucursal_id || ''
+      : perfil?.sucursal_id || sucursalActiva?.id || '';
+
+  const sucursalEfectivaNombre = sucursalActiva?.nombre || 'Sucursal Activa';
+
   const [variantes, setVariantes] = useState<PrendaVariante[]>([]);
+  const [busquedaEntrante, setBusquedaEntrante] = useState('');
+  const [busquedaSaliente, setBusquedaSaliente] = useState('');
+
   const [varianteEntranteId, setVarianteEntranteId] = useState('');
   const [varianteSalienteId, setVarianteSalienteId] = useState('');
   const [motivo, setMotivo] = useState<'cambio_talle' | 'cambio_modelo' | 'falla_merma'>('cambio_talle');
@@ -30,41 +43,114 @@ export const CambiosDevolucionesView = () => {
   const [resultadoOperacion, setResultadoOperacion] = useState<any | null>(null);
 
   useEffect(() => {
-    if (sucursalActiva) {
+    if (sucursalEfectivaId) {
       cargarVariantes();
     }
-  }, [sucursalActiva]);
+  }, [sucursalEfectivaId, empresa?.id, perfil?.empresa_id]);
 
   const cargarVariantes = async () => {
-    if (!sucursalActiva) return;
+    if (!sucursalEfectivaId) return;
+    const empresaIdEfectivo = empresa?.id || perfil?.empresa_id || null;
 
-    const { data } = await supabase
+    let query = supabase
       .from('variantes')
       .select(`
         id,
         color,
+        barcode,
         talles_catalogo (etiqueta),
-        productos (nombre, precio_venta),
+        productos!inner (
+          id,
+          nombre,
+          precio_venta,
+          empresa_id,
+          sucursal_id,
+          activo,
+          productos_precios_sucursal (sucursal_id, precio_venta)
+        ),
         stock_sucursal (cantidad, sucursal_id)
       `)
-      .eq('activo', true);
+      .eq('activo', true)
+      .eq('productos.activo', true)
+      .eq('productos.sucursal_id', sucursalEfectivaId);
+
+    if (empresaIdEfectivo) {
+      query = query.eq('productos.empresa_id', empresaIdEfectivo);
+    }
+
+    const { data } = await query;
 
     if (data) {
-      const items: PrendaVariante[] = data.map((v: any) => ({
-        id: v.id,
-        productoNombre: v.productos?.nombre || 'Prenda',
-        color: v.color,
-        talle: v.talles_catalogo?.etiqueta || '',
-        precioVenta: Number(v.productos?.precio_venta || 0),
-        stockActual: Number(
-          v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalActiva.id)?.cantidad || 0
-        )
-      }));
+      const items: PrendaVariante[] = data.map((v: any) => {
+        const precioSuc = v.productos?.productos_precios_sucursal?.find(
+          (ps: any) => String(ps.sucursal_id) === String(sucursalEfectivaId)
+        );
+        const precioFinal = precioSuc
+          ? Number(precioSuc.precio_venta || 0)
+          : Number(v.productos?.precio_venta || 0);
+
+        const registrosSuc = (v.stock_sucursal || []).filter(
+          (s: any) => String(s.sucursal_id) === String(sucursalEfectivaId)
+        );
+        const stockTotal = registrosSuc.reduce(
+          (acc: number, s: any) => acc + Number(s.cantidad || 0),
+          0
+        );
+
+        return {
+          id: v.id,
+          productoNombre: v.productos?.nombre || 'Prenda',
+          color: v.color,
+          talle: v.talles_catalogo?.etiqueta || '',
+          barcode: v.barcode || null,
+          precioVenta: precioFinal,
+          stockActual: stockTotal
+        };
+      });
+
+      items.sort((a, b) => {
+        const cmp = a.productoNombre.localeCompare(b.productoNombre);
+        if (cmp !== 0) return cmp;
+        return a.color.localeCompare(b.color);
+      });
+
       setVariantes(items);
       if (items.length > 0) {
-        setVarianteEntranteId((prev) => prev || items[0].id);
-        setVarianteSalienteId((prev) => prev || items[0].id);
+        setVarianteEntranteId((prev) => (prev && items.some((i) => i.id === prev) ? prev : items[0].id));
+        setVarianteSalienteId((prev) => (prev && items.some((i) => i.id === prev) ? prev : items[0].id));
+      } else {
+        setVarianteEntranteId('');
+        setVarianteSalienteId('');
       }
+    }
+  };
+
+  const filtrarVariantes = (queryTexto: string) => {
+    const q = queryTexto.trim().toLowerCase();
+    if (!q) return variantes;
+    const palabras = q.split(/\s+/);
+    return variantes.filter((v) => {
+      const texto = `${v.productoNombre} ${v.color} talle ${v.talle} ${v.talle} ${v.barcode || ''}`.toLowerCase();
+      return palabras.every((p) => texto.includes(p));
+    });
+  };
+
+  const variantesEntrantesFiltradas = filtrarVariantes(busquedaEntrante);
+  const variantesSalientesFiltradas = filtrarVariantes(busquedaSaliente);
+
+  const handleBusquedaEntranteChange = (valor: string) => {
+    setBusquedaEntrante(valor);
+    const matches = filtrarVariantes(valor);
+    if (matches.length > 0) {
+      setVarianteEntranteId(matches[0].id);
+    }
+  };
+
+  const handleBusquedaSalienteChange = (valor: string) => {
+    setBusquedaSaliente(valor);
+    const matches = filtrarVariantes(valor);
+    if (matches.length > 0) {
+      setVarianteSalienteId(matches[0].id);
     }
   };
 
@@ -77,13 +163,13 @@ export const CambiosDevolucionesView = () => {
 
   const handleProcesarOperacion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sucursalActiva) return;
+    if (!sucursalEfectivaId) return;
 
     const empresaIdEfectivo = empresa?.id || perfil?.empresa_id;
     const usuarioIdEfectivo = perfil?.id || null;
 
     if (motivo !== 'falla_merma' && !cajaActiva) {
-      alert('Se requiere un turno de caja abierto en ' + sucursalActiva.nombre);
+      alert('Se requiere un turno de caja abierto en ' + sucursalEfectivaNombre);
       return;
     }
 
@@ -102,7 +188,7 @@ export const CambiosDevolucionesView = () => {
             .upsert(
               {
                 variante_id: prendaEntrante.id,
-                sucursal_id: sucursalActiva.id,
+                sucursal_id: sucursalEfectivaId,
                 cantidad: nuevoStock,
                 updated_at: new Date().toISOString()
               },
@@ -111,7 +197,7 @@ export const CambiosDevolucionesView = () => {
 
           await supabase.from('movimientos_stock').insert({
             variante_id: prendaEntrante.id,
-            sucursal_id: sucursalActiva.id,
+            sucursal_id: sucursalEfectivaId,
             tipo_movimiento: 'falla_merma',
             cantidad_delta: -1,
             stock_resultante: nuevoStock,
@@ -121,11 +207,11 @@ export const CambiosDevolucionesView = () => {
           if (empresaIdEfectivo) {
             await registrarAuditoria({
               empresaId: empresaIdEfectivo,
-              sucursalId: sucursalActiva.id,
+              sucursalId: sucursalEfectivaId,
               usuarioId: usuarioIdEfectivo || undefined,
               usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
               accion: 'FALLA_MERMA_REGISTRADA',
-              detalle: `Baja por falla/merma: ${prendaEntrante.productoNombre} (${prendaEntrante.color} · Talle ${prendaEntrante.talle}) en ${sucursalActiva.nombre}${observaciones ? ` · Obs: ${observaciones}` : ''}.`
+              detalle: `Baja por falla/merma: ${prendaEntrante.productoNombre} (${prendaEntrante.color} · Talle ${prendaEntrante.talle}) en ${sucursalEfectivaNombre}${observaciones ? ` · Obs: ${observaciones}` : ''}.`
             });
           }
         }
@@ -142,7 +228,7 @@ export const CambiosDevolucionesView = () => {
             .upsert(
               {
                 variante_id: prendaEntrante.id,
-                sucursal_id: sucursalActiva.id,
+                sucursal_id: sucursalEfectivaId,
                 cantidad: stockEntranteNuevo,
                 updated_at: new Date().toISOString()
               },
@@ -155,7 +241,7 @@ export const CambiosDevolucionesView = () => {
             .upsert(
               {
                 variante_id: prendaSaliente.id,
-                sucursal_id: sucursalActiva.id,
+                sucursal_id: sucursalEfectivaId,
                 cantidad: stockSalienteNuevo,
                 updated_at: new Date().toISOString()
               },
@@ -169,7 +255,7 @@ export const CambiosDevolucionesView = () => {
             .from('ventas')
             .insert({
               empresa_id: empresaIdEfectivo || null,
-              sucursal_id: sucursalActiva.id,
+              sucursal_id: sucursalEfectivaId,
               caja_turno_id: cajaActiva?.id || null,
               vendedor_id: usuarioIdEfectivo,
               subtotal: montoCobrado,
@@ -196,7 +282,7 @@ export const CambiosDevolucionesView = () => {
           if (empresaIdEfectivo) {
             await registrarAuditoria({
               empresaId: empresaIdEfectivo,
-              sucursalId: sucursalActiva.id,
+              sucursalId: sucursalEfectivaId,
               usuarioId: usuarioIdEfectivo || undefined,
               usuarioNombre: `${perfil?.nombre || ''} ${perfil?.apellido || ''}`.trim(),
               accion: motivo === 'cambio_talle' ? 'CAMBIO_TALLE' : 'CAMBIO_PRENDA',
@@ -235,7 +321,7 @@ export const CambiosDevolucionesView = () => {
         </h1>
         <p className="text-sm text-slate-400">
           Reingreso de prendas devueltas, egreso de nuevos talles y control de mermas de taller para{' '}
-          <span className="text-sky-400 font-semibold">{sucursalActiva?.nombre}</span>.
+          <span className="text-sky-400 font-semibold">{sucursalEfectivaNombre}</span>.
         </p>
       </div>
 
@@ -284,39 +370,99 @@ export const CambiosDevolucionesView = () => {
             </div>
 
             <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
-              <label className="block text-xs uppercase font-bold text-slate-400">
-                {motivo === 'falla_merma'
-                  ? 'Prenda que se Da de Baja'
-                  : 'Prenda Devuelta por el Cliente (Entra al Stock)'}
-              </label>
+              <div className="flex justify-between items-center">
+                <label className="block text-xs uppercase font-bold text-slate-400">
+                  {motivo === 'falla_merma'
+                    ? 'Prenda que se Da de Baja'
+                    : 'Prenda Devuelta por el Cliente (Entra al Stock)'}
+                </label>
+                <span className="text-[10px] text-slate-500 font-mono">
+                  {variantesEntrantesFiltradas.length} opciones
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+                <input
+                  type="text"
+                  placeholder="Buscar por nombre, color, talle o código..."
+                  value={busquedaEntrante}
+                  onChange={(e) => handleBusquedaEntranteChange(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg pl-8 pr-8 py-1.5 text-xs text-white focus:outline-none"
+                />
+                {busquedaEntrante && (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaEntrante('')}
+                    className="absolute right-2.5 top-2 text-slate-500 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
               <select
                 value={varianteEntranteId}
                 onChange={(e) => setVarianteEntranteId(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none"
               >
-                {variantes.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.productoNombre} - {v.color} (Talle {v.talle}) - ${Number(v.precioVenta).toLocaleString()}
-                  </option>
-                ))}
+                {variantesEntrantesFiltradas.length === 0 ? (
+                  <option value="">Sin coincidencias para "{busquedaEntrante}"</option>
+                ) : (
+                  variantesEntrantesFiltradas.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.productoNombre} - {v.color} (Talle {v.talle}) - ${Number(v.precioVenta).toLocaleString()}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
             {motivo !== 'falla_merma' && (
               <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
-                <label className="block text-xs uppercase font-bold text-slate-400">
-                  Nueva Prenda Elegida (Sale del Stock)
-                </label>
+                <div className="flex justify-between items-center">
+                  <label className="block text-xs uppercase font-bold text-slate-400">
+                    Nueva Prenda Elegida (Sale del Stock)
+                  </label>
+                  <span className="text-[10px] text-slate-500 font-mono">
+                    {variantesSalientesFiltradas.length} opciones
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+                  <input
+                    type="text"
+                    placeholder="Buscar nueva prenda, color, talle o código..."
+                    value={busquedaSaliente}
+                    onChange={(e) => handleBusquedaSalienteChange(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg pl-8 pr-8 py-1.5 text-xs text-white focus:outline-none"
+                  />
+                  {busquedaSaliente && (
+                    <button
+                      type="button"
+                      onClick={() => setBusquedaSaliente('')}
+                      className="absolute right-2.5 top-2 text-slate-500 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
                 <select
                   value={varianteSalienteId}
                   onChange={(e) => setVarianteSalienteId(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none"
                 >
-                  {variantes.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.productoNombre} - {v.color} (Talle {v.talle}) - ${Number(v.precioVenta).toLocaleString()} [Stock: {v.stockActual}]
-                    </option>
-                  ))}
+                  {variantesSalientesFiltradas.length === 0 ? (
+                    <option value="">Sin coincidencias para "{busquedaSaliente}"</option>
+                  ) : (
+                    variantesSalientesFiltradas.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.productoNombre} - {v.color} (Talle {v.talle}) - ${Number(v.precioVenta).toLocaleString()} [Stock: {v.stockActual}]
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
             )}

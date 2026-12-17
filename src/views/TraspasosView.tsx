@@ -10,7 +10,9 @@ import {
   PackageCheck,
   Inbox,
   History,
-  UserCheck
+  UserCheck,
+  Search,
+  X
 } from 'lucide-react';
 
 interface PrendaVariante {
@@ -37,6 +39,7 @@ export const TraspasosView = () => {
   const [sucursalDestinoId, setSucursalDestinoId] = useState('');
 
   const [variantes, setVariantes] = useState<PrendaVariante[]>([]);
+  const [busquedaVariante, setBusquedaVariante] = useState('');
   const [varianteId, setVarianteId] = useState('');
   const [cantidad, setCantidad] = useState('1');
   const [observaciones, setObservaciones] = useState('Rotacion de Stock');
@@ -235,6 +238,28 @@ export const TraspasosView = () => {
       if (pendientesParaMi.length > 0) {
         setPestañaActiva('recibir');
       }
+    }
+  };
+
+  const variantesFiltradas = variantes.filter((v) => {
+    const q = busquedaVariante.trim().toLowerCase();
+    if (!q) return true;
+    const texto = `${v.productoNombre} ${v.color} talle ${v.talle} ${v.talle} ${v.barcode || ''}`.toLowerCase();
+    return q.split(/\s+/).every((palabra) => texto.includes(palabra));
+  });
+
+  const handleBuscarVarianteChange = (valor: string) => {
+    setBusquedaVariante(valor);
+    const q = valor.trim().toLowerCase();
+    if (!q) return;
+
+    const coincidencia = variantes.find((v) => {
+      const texto = `${v.productoNombre} ${v.color} talle ${v.talle} ${v.talle} ${v.barcode || ''}`.toLowerCase();
+      return q.split(/\s+/).every((palabra) => texto.includes(palabra));
+    });
+
+    if (coincidencia) {
+      setVarianteId(coincidencia.id);
     }
   };
 
@@ -674,18 +699,43 @@ export const TraspasosView = () => {
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs uppercase font-bold text-slate-400 mb-1">Prenda y Variante en Mostrador</label>
+            <div className="space-y-2">
+              <label className="block text-xs uppercase font-bold text-slate-400">
+                Prenda y Variante en Mostrador ({variantesFiltradas.length})
+              </label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+                <input
+                  type="text"
+                  placeholder="Buscar prenda, color, talle o código..."
+                  value={busquedaVariante}
+                  onChange={(e) => handleBuscarVarianteChange(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-8 pr-8 py-1.5 text-xs text-white focus:outline-none"
+                />
+                {busquedaVariante && (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaVariante('')}
+                    className="absolute right-2.5 top-2 text-slate-500 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               <select
                 value={varianteId}
                 onChange={(e) => setVarianteId(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none"
               >
-                {variantes.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.productoNombre} - {v.color} (Talle {v.talle}) [Disp: {v.stockActual}]
-                  </option>
-                ))}
+                {variantesFiltradas.length === 0 ? (
+                  <option value="">Sin coincidencias para "{busquedaVariante}"</option>
+                ) : (
+                  variantesFiltradas.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.productoNombre} - {v.color} (Talle {v.talle}) [Disp: {v.stockActual}]
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
