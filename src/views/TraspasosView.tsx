@@ -18,6 +18,7 @@ interface PrendaVariante {
   productoNombre: string;
   color: string;
   talle: string;
+  barcode?: string | null;
   stockActual: number;
 }
 
@@ -119,6 +120,7 @@ export const TraspasosView = () => {
       .select(`
         id,
         color,
+        barcode,
         talles_catalogo (etiqueta, orden),
         productos!inner (id, nombre, empresa_id, sucursal_id, activo),
         stock_sucursal (cantidad, sucursal_id)
@@ -153,6 +155,7 @@ export const TraspasosView = () => {
           productoNombre: v.productos?.nombre || 'Prenda',
           color: v.color,
           talle: v.talles_catalogo?.etiqueta || '',
+          barcode: v.barcode || null,
           stockActual: stockTotalSucursal
         };
       });
@@ -194,6 +197,8 @@ export const TraspasosView = () => {
           variantes (
             id,
             color,
+            barcode,
+            talle_id,
             talles_catalogo (etiqueta),
             productos (nombre)
           )
@@ -349,21 +354,59 @@ export const TraspasosView = () => {
 
   const handleConfirmarRecepcion = async (traspaso: any) => {
     setMensajeEstado(null);
+    const destinoId = traspaso.sucursal_destino_id || sucursalEfectivaId;
+
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const idReceptor = perfil?.id || sessionData?.session?.user?.id || null;
 
-      for (const item of traspaso.traspasos_detalle || []) {
-        const idVar = item.variante_id || item.variantes?.id;
-        const cant = Number(item.cantidad_enviada) || 1;
+      const { data: variantesDestino } = await supabase
+        .from('variantes')
+        .select(`
+          id,
+          color,
+          talle_id,
+          sku_interno,
+          barcode,
+          talles_catalogo (etiqueta),
+          productos!inner (id, nombre, empresa_id, sucursal_id, activo)
+        `)
+        .eq('activo', true)
+        .eq('productos.activo', true)
+        .eq('productos.sucursal_id', destinoId);
 
-        if (!idVar) continue;
+      const normalizar = (txt?: string | null) =>
+        (txt || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+      for (const item of traspaso.traspasos_detalle || []) {
+        const idVarOrigen = item.variante_id || item.variantes?.id;
+        const cant = Number(item.cantidad_enviada) || 1;
+        if (!idVarOrigen) continue;
+
+        const varOrigen = item.variantes;
+        const nombreOrigenNorm = normalizar(varOrigen?.productos?.nombre);
+        const colorOrigenNorm = normalizar(varOrigen?.color);
+        const talleOrigenNorm = normalizar(varOrigen?.talles_catalogo?.etiqueta);
+        const barcodeOrigen = (varOrigen?.barcode || '').trim();
+
+        const equivalenteDestino = (variantesDestino || []).find((vd: any) => {
+          if (barcodeOrigen && (vd.barcode || '').trim() === barcodeOrigen) {
+            return true;
+          }
+          return (
+            normalizar(vd.productos?.nombre) === nombreOrigenNorm &&
+            normalizar(vd.color) === colorOrigenNorm &&
+            normalizar(vd.talles_catalogo?.etiqueta) === talleOrigenNorm
+          );
+        });
+
+        const idVarDestinoFinal = equivalenteDestino?.id || idVarOrigen;
 
         const { data: stockExistente } = await supabase
           .from('stock_sucursal')
           .select('id, cantidad')
-          .eq('variante_id', idVar)
-          .eq('sucursal_id', traspaso.sucursal_destino_id)
+          .eq('variante_id', idVarDestinoFinal)
+          .eq('sucursal_id', destinoId)
           .maybeSingle();
 
         let nuevoStockDestino = cant;
@@ -381,16 +424,16 @@ export const TraspasosView = () => {
           await supabase
             .from('stock_sucursal')
             .insert({
-              variante_id: idVar,
-              sucursal_id: traspaso.sucursal_destino_id,
+              variante_id: idVarDestinoFinal,
+              sucursal_id: destinoId,
               cantidad: nuevoStockDestino,
               updated_at: new Date().toISOString()
             });
         }
 
         await supabase.from('movimientos_stock').insert({
-          variante_id: idVar,
-          sucursal_id: traspaso.sucursal_destino_id,
+          variante_id: idVarDestinoFinal,
+          sucursal_id: destinoId,
           tipo_movimiento: 'traspaso_entrada',
           cantidad_delta: cant,
           stock_resultante: nuevoStockDestino,
