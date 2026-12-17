@@ -24,6 +24,13 @@ interface PrendaVariante {
 export const TraspasosView = () => {
   const { perfil, empresa, sucursalActiva } = useAuth();
 
+  const sucursalEfectivaId =
+    perfil?.rol === 'admin'
+      ? sucursalActiva?.id || perfil?.sucursal_id || ''
+      : perfil?.sucursal_id || sucursalActiva?.id || '';
+
+  const sucursalEfectivaNombre = sucursalActiva?.nombre || 'Sucursal Activa';
+
   const [pestañaActiva, setPestañaActiva] = useState<'recibir' | 'emitir' | 'historial'>('recibir');
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [sucursalDestinoId, setSucursalDestinoId] = useState('');
@@ -43,11 +50,11 @@ export const TraspasosView = () => {
       empresa?.id || perfil?.empresa_id || (sucursalActiva as any)?.empresa_id || null;
     if (directo) return directo;
 
-    if (sucursalActiva?.id) {
+    if (sucursalEfectivaId) {
       const { data } = await supabase
         .from('sucursales')
         .select('empresa_id')
-        .eq('id', sucursalActiva.id)
+        .eq('id', sucursalEfectivaId)
         .maybeSingle();
       if (data?.empresa_id) return data.empresa_id;
     }
@@ -57,14 +64,14 @@ export const TraspasosView = () => {
 
   useEffect(() => {
     cargarSucursalesYUsuarios();
-  }, [empresa?.id, perfil?.empresa_id, sucursalActiva?.id]);
+  }, [empresa?.id, perfil?.empresa_id, sucursalEfectivaId]);
 
   useEffect(() => {
-    if (sucursalActiva) {
+    if (sucursalEfectivaId) {
       cargarVariantesOrigen();
       cargarHistorialTraspasos();
     }
-  }, [sucursalActiva, empresa?.id, perfil?.empresa_id]);
+  }, [sucursalEfectivaId, empresa?.id, perfil?.empresa_id]);
 
   const cargarSucursalesYUsuarios = async () => {
     const empresaIdEfectivo = await resolverEmpresaId();
@@ -78,7 +85,7 @@ export const TraspasosView = () => {
     if (sucs) {
       const listaSucs = sucs as Sucursal[];
       setSucursales(listaSucs);
-      const destinos = listaSucs.filter((s: any) => s.id !== sucursalActiva?.id);
+      const destinos = listaSucs.filter((s: any) => s.id !== sucursalEfectivaId);
       if (destinos.length > 0) {
         setSucursalDestinoId((prev) =>
           destinos.some((d) => d.id === prev) ? prev : destinos[0].id
@@ -104,46 +111,73 @@ export const TraspasosView = () => {
   };
 
   const cargarVariantesOrigen = async () => {
-    if (!sucursalActiva) return;
+    if (!sucursalEfectivaId) return;
     const empresaIdEfectivo = await resolverEmpresaId();
 
-    const { data } = await supabase
+    let queryVariantes = supabase
       .from('variantes')
       .select(`
         id,
         color,
-        talles_catalogo (etiqueta),
-        productos!inner (nombre, empresa_id, activo),
+        talles_catalogo (etiqueta, orden),
+        productos!inner (id, nombre, empresa_id, sucursal_id, activo),
         stock_sucursal (cantidad, sucursal_id)
       `)
       .eq('activo', true)
-      .eq('productos.activo', true);
+      .eq('productos.activo', true)
+      .eq('productos.sucursal_id', sucursalEfectivaId);
+
+    if (empresaIdEfectivo) {
+      queryVariantes = queryVariantes.eq('productos.empresa_id', empresaIdEfectivo);
+    }
+
+    const { data, error } = await queryVariantes;
+
+    if (error) {
+      console.error('Error cargando variantes de origen:', error);
+      return;
+    }
 
     if (data) {
-      const filtradasEmpresa = empresaIdEfectivo
-        ? data.filter(
-            (v: any) => !v.productos?.empresa_id || v.productos.empresa_id === empresaIdEfectivo
-          )
-        : data;
+      const mapeadas: PrendaVariante[] = data.map((v: any) => {
+        const registrosSucursal = (v.stock_sucursal || []).filter(
+          (s: any) => String(s.sucursal_id) === String(sucursalEfectivaId)
+        );
+        const stockTotalSucursal = registrosSucursal.reduce(
+          (acc: number, s: any) => acc + Number(s.cantidad || 0),
+          0
+        );
 
-      const mapeadas: PrendaVariante[] = filtradasEmpresa.map((v: any) => ({
-        id: v.id,
-        productoNombre: v.productos?.nombre || 'Prenda',
-        color: v.color,
-        talle: v.talles_catalogo?.etiqueta || '',
-        stockActual:
-          v.stock_sucursal?.find((s: any) => s.sucursal_id === sucursalActiva.id)?.cantidad || 0
-      }));
+        return {
+          id: v.id,
+          productoNombre: v.productos?.nombre || 'Prenda',
+          color: v.color,
+          talle: v.talles_catalogo?.etiqueta || '',
+          stockActual: stockTotalSucursal
+        };
+      });
+
+      mapeadas.sort((a, b) => {
+        const cmpNombre = a.productoNombre.localeCompare(b.productoNombre);
+        if (cmpNombre !== 0) return cmpNombre;
+        return a.color.localeCompare(b.color);
+      });
 
       setVariantes(mapeadas);
       if (mapeadas.length > 0) {
-        setVarianteId((prev) => (mapeadas.some((m) => m.id === prev) ? prev : mapeadas[0].id));
+        const conStock = mapeadas.find((m) => m.stockActual > 0);
+        setVarianteId((prev) => {
+          if (prev && mapeadas.some((m) => m.id === prev)) return prev;
+          return conStock ? conStock.id : mapeadas[0].id;
+        });
+      } else {
+        setVarianteId('');
       }
     }
   };
 
   const cargarHistorialTraspasos = async () => {
-    if (!sucursalActiva) return;
+    if (!sucursalEfectivaId) return;
     const empresaIdEfectivo = await resolverEmpresaId();
 
     let queryTraspasos = supabase
@@ -186,12 +220,12 @@ export const TraspasosView = () => {
 
       const filtrados = ordenados.filter(
         (t: any) =>
-          t.sucursal_origen_id === sucursalActiva.id || t.sucursal_destino_id === sucursalActiva.id
+          t.sucursal_origen_id === sucursalEfectivaId || t.sucursal_destino_id === sucursalEfectivaId
       );
       setTraspasos(filtrados);
 
       const pendientesParaMi = filtrados.filter(
-        (t: any) => t.sucursal_destino_id === sucursalActiva.id && t.estado === 'en_transito'
+        (t: any) => t.sucursal_destino_id === sucursalEfectivaId && t.estado === 'en_transito'
       );
       if (pendientesParaMi.length > 0) {
         setPestañaActiva('recibir');
@@ -203,10 +237,10 @@ export const TraspasosView = () => {
     e.preventDefault();
     setMensajeEstado(null);
 
-    const sucursalesDestinoActuales = sucursales.filter((s) => s.id !== sucursalActiva?.id);
+    const sucursalesDestinoActuales = sucursales.filter((s) => s.id !== sucursalEfectivaId);
     const destinoFinal = sucursalDestinoId || sucursalesDestinoActuales[0]?.id;
 
-    if (!sucursalActiva || !destinoFinal || !varianteId) {
+    if (!sucursalEfectivaId || !destinoFinal || !varianteId) {
       setMensajeEstado({
         tipo: 'error',
         texto: 'Completá todos los campos para despachar el remito.'
@@ -237,7 +271,7 @@ export const TraspasosView = () => {
     if (cantNum > prenda.stockActual) {
       setMensajeEstado({
         tipo: 'error',
-        texto: `Stock insuficiente en ${sucursalActiva.nombre}. Solo tenés ${prenda.stockActual} unidades disponibles.`
+        texto: `Stock insuficiente en ${sucursalEfectivaNombre}. Solo tenés ${prenda.stockActual} unidades disponibles.`
       });
       return;
     }
@@ -251,7 +285,7 @@ export const TraspasosView = () => {
         .from('traspasos')
         .insert({
           empresa_id: empresaIdEfectivo,
-          sucursal_origen_id: sucursalActiva.id,
+          sucursal_origen_id: sucursalEfectivaId,
           sucursal_destino_id: destinoFinal,
           usuario_emisor_id: idEmisor,
           estado: 'en_transito',
@@ -275,13 +309,19 @@ export const TraspasosView = () => {
       const nuevoStockOrigen = Math.max(0, prenda.stockActual - cantNum);
       await supabase
         .from('stock_sucursal')
-        .update({ cantidad: nuevoStockOrigen, updated_at: new Date().toISOString() })
-        .eq('variante_id', prenda.id)
-        .eq('sucursal_id', sucursalActiva.id);
+        .upsert(
+          {
+            variante_id: prenda.id,
+            sucursal_id: sucursalEfectivaId,
+            cantidad: nuevoStockOrigen,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'variante_id,sucursal_id' }
+        );
 
       await supabase.from('movimientos_stock').insert({
         variante_id: prenda.id,
-        sucursal_id: sucursalActiva.id,
+        sucursal_id: sucursalEfectivaId,
         tipo_movimiento: 'traspaso_salida',
         cantidad_delta: -cantNum,
         stock_resultante: nuevoStockOrigen,
@@ -385,10 +425,10 @@ export const TraspasosView = () => {
     }
   };
 
-  const sucursalesDestinoDisponibles = sucursales.filter((s) => s.id !== sucursalActiva?.id);
+  const sucursalesDestinoDisponibles = sucursales.filter((s) => s.id !== sucursalEfectivaId);
 
   const traspasosPendientesRecepcion = traspasos.filter(
-    (t) => t.sucursal_destino_id === sucursalActiva?.id && t.estado === 'en_transito'
+    (t) => t.sucursal_destino_id === sucursalEfectivaId && t.estado === 'en_transito'
   );
 
   return (
@@ -400,7 +440,7 @@ export const TraspasosView = () => {
             Logística & Traspasos de Mercadería
           </h1>
           <p className="text-sm text-slate-400">
-            Punto operativo actual: <span className="text-sky-400 font-bold">{sucursalActiva?.nombre}</span>
+            Punto operativo actual: <span className="text-sky-400 font-bold">{sucursalEfectivaNombre}</span>
           </p>
         </div>
 
@@ -479,7 +519,7 @@ export const TraspasosView = () => {
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <Inbox className="w-5 h-5 text-amber-400" />
-              Mercadería en Camino hacia {sucursalActiva?.nombre} ({traspasosPendientesRecepcion.length})
+              Mercadería en Camino hacia {sucursalEfectivaNombre} ({traspasosPendientesRecepcion.length})
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Revisá físicamente las prendas que llegaron al local y hacé clic en confirmar para ingresarlas al inventario.
@@ -491,7 +531,7 @@ export const TraspasosView = () => {
               <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
               <h3 className="text-sm font-bold text-white">No tenés traspasos pendientes de recibir</h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Todos los envíos dirigidos a {sucursalActiva?.nombre} ya fueron recibidos e ingresados al stock.
+                Todos los envíos dirigidos a {sucursalEfectivaNombre} ya fueron recibidos e ingresados al stock.
               </p>
             </div>
           ) : (
@@ -568,7 +608,7 @@ export const TraspasosView = () => {
         <div className="max-w-xl mx-auto bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
           <div className="border-b border-slate-800 pb-3">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Send className="w-4 h-4 text-sky-400" /> Emitir Traspaso desde {sucursalActiva?.nombre}
+              <Send className="w-4 h-4 text-sky-400" /> Emitir Traspaso desde {sucursalEfectivaNombre}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               El stock se descuenta en el acto y queda en tránsito hasta que el local receptor lo acepte.
