@@ -144,6 +144,7 @@ export const CatalogoStockView = () => {
   const [eliminandoProducto, setEliminandoProducto] = useState(false);
 
   const [matrizValores, setMatrizValores] = useState<{ [varianteId: string]: string }>({});
+  const [mostrarCodigosBarras, setMostrarCodigosBarras] = useState(false);
   const [codigosBarras, setCodigosBarras] = useState<{ [varianteId: string]: string }>({});
   const [generandoBarcodeId, setGenerandoBarcodeId] = useState<string | null>(null);
 
@@ -964,7 +965,7 @@ export const CatalogoStockView = () => {
         });
       }
 
-      setMensaje({ tipo: 'exito', texto: `¡Stock y códigos de barras guardados en ${sucursalEfectivaNombre}!` });
+      setMensaje({ tipo: 'exito', texto: `¡Stock guardado en ${sucursalEfectivaNombre}!` });
       await cargarProductos(productoSeleccionado.id);
     } catch (err: any) {
       setMensaje({ tipo: 'error', texto: err.message || 'Error guardando stock.' });
@@ -1023,9 +1024,24 @@ export const CatalogoStockView = () => {
           </p>
         </div>
 
-        {puedeGestionarCatalogo && (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMostrarCodigosBarras((prev) => !prev)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              mostrarCodigosBarras
+                ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+            }`}
+            title="Mostrar u ocultar campos de código de barras y etiquetas en la matriz"
+          >
+            <Barcode className="w-4 h-4" />
+            <span>Cód. Barras: {mostrarCodigosBarras ? 'ON' : 'OFF'}</span>
+          </button>
+
+          {puedeGestionarCatalogo && (
             <button
+              type="button"
               disabled={alcanzoLimiteGratis}
               onClick={() => {
                 if (alcanzoLimiteGratis) return;
@@ -1047,8 +1063,8 @@ export const CatalogoStockView = () => {
               <Plus className="w-4 h-4" />
               {alcanzoLimiteGratis ? `Límite ${LIMITE_PRODUCTOS_GRATIS} prod. alcanzado` : 'Nuevo Producto Base'}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {esPlanGratis && (
@@ -1299,7 +1315,7 @@ export const CatalogoStockView = () => {
 
                             return (
                               <td key={t.id} className="px-2 py-2 text-center align-top">
-                                <div className="flex flex-col items-center gap-1 min-w-[116px]">
+                                <div className={`flex flex-col items-center gap-1 ${mostrarCodigosBarras ? 'min-w-[116px]' : ''}`}>
                                   <input
                                     type="text"
                                     inputMode="numeric"
@@ -1317,46 +1333,50 @@ export const CatalogoStockView = () => {
                                     className="w-16 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded px-2 py-1 text-center text-white placeholder-slate-600 font-mono font-bold text-xs focus:outline-none"
                                   />
 
-                                  <div className="flex items-center gap-1 w-full">
-                                    <Barcode className="w-3 h-3 text-slate-500 shrink-0" />
-                                    <input
-                                      type="text"
-                                      placeholder="Código"
-                                      value={codigoActual}
-                                      onChange={(e) =>
-                                        setCodigosBarras({
-                                          ...codigosBarras,
-                                          [variante.id]: e.target.value.trim()
-                                        })
-                                      }
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') e.preventDefault();
-                                      }}
-                                      className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded px-1.5 py-0.5 text-[10px] font-mono text-sky-300 placeholder-slate-600 focus:outline-none"
-                                    />
-                                  </div>
+                                  {mostrarCodigosBarras && (
+                                    <>
+                                      <div className="flex items-center gap-1 w-full">
+                                        <Barcode className="w-3 h-3 text-slate-500 shrink-0" />
+                                        <input
+                                          type="text"
+                                          placeholder="Código"
+                                          value={codigoActual}
+                                          onChange={(e) =>
+                                            setCodigosBarras({
+                                              ...codigosBarras,
+                                              [variante.id]: e.target.value.trim()
+                                            })
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') e.preventDefault();
+                                          }}
+                                          className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded px-1.5 py-0.5 text-[10px] font-mono text-sky-300 placeholder-slate-600 focus:outline-none"
+                                        />
+                                      </div>
 
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      disabled={generandoBarcodeId === variante.id}
-                                      onClick={() => handleGenerarBarcodeVariante(variante.id)}
-                                      title="Generar código interno único"
-                                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
-                                    >
-                                      <Sparkles className="w-2.5 h-2.5" />
-                                      {generandoBarcodeId === variante.id ? '...' : 'Gen'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirModalEtiqueta(variante)}
-                                      title="Ver / imprimir etiqueta 40x25 mm"
-                                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
-                                    >
-                                      <Printer className="w-2.5 h-2.5" />
-                                      4x2.5
-                                    </button>
-                                  </div>
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={generandoBarcodeId === variante.id}
+                                          onClick={() => handleGenerarBarcodeVariante(variante.id)}
+                                          title="Generar código interno único"
+                                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                        >
+                                          <Sparkles className="w-2.5 h-2.5" />
+                                          {generandoBarcodeId === variante.id ? '...' : 'Gen'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => abrirModalEtiqueta(variante)}
+                                          title="Ver / imprimir etiqueta 40x25 mm"
+                                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                        >
+                                          <Printer className="w-2.5 h-2.5" />
+                                          4x2.5
+                                        </button>
+                                      </div>
+                                    </>
+                                  )}
                                 </div>
                               </td>
                             );
@@ -1375,7 +1395,7 @@ export const CatalogoStockView = () => {
                   className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white font-extrabold px-6 py-2.5 rounded-lg text-xs flex items-center gap-2 uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
                 >
                   <Save className="w-4 h-4" />
-                  {guardando ? 'Guardando...' : `Guardar Stock y Códigos en ${sucursalEfectivaNombre}`}
+                  {guardando ? 'Guardando...' : `Guardar Stock en ${sucursalEfectivaNombre}`}
                 </button>
               </div>
             </>

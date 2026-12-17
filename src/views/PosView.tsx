@@ -56,6 +56,7 @@ export const PosView = () => {
 
   const [productos, setProductos] = useState<any[]>([]);
   const [busqueda, setBusqueda] = useState('');
+  const [usarCodigoBarras, setUsarCodigoBarras] = useState(false);
   const [codigoEscaneo, setCodigoEscaneo] = useState('');
   const scannerInputRef = useRef<HTMLInputElement>(null);
 
@@ -893,43 +894,91 @@ export const PosView = () => {
           </div>
         )}
 
-        <div className="flex justify-between items-center bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-          <span className="text-xs text-slate-400">
-            Mostrador de <strong className="text-white">{sucursalActiva?.nombre}</strong>
-          </span>
+        {/* Barra superior: sucursal + buscador de prendas + interruptor código de barras + ventas del turno */}
+        <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-2.5 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+          <div className="flex items-center gap-3 flex-1">
+            <span className="text-xs text-slate-400 shrink-0 hidden sm:inline">
+              Mostrador <strong className="text-white">{sucursalActiva?.nombre}</strong>
+            </span>
 
-          <button
-            onClick={cargarHistorialTurnoVendedor}
-            disabled={!cajaActiva}
-            className="bg-slate-800 hover:bg-slate-700 disabled:bg-slate-900 disabled:text-slate-600 text-sky-400 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Receipt className="w-4 h-4" /> Ventas del Turno
-          </button>
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
+              <input
+                type="text"
+                placeholder={`Buscar prenda en ${sucursalActiva?.nombre}...`}
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-8 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+              />
+              {busqueda && (
+                <button
+                  type="button"
+                  onClick={() => setBusqueda('')}
+                  className="absolute right-2.5 top-2 text-slate-500 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !usarCodigoBarras;
+                setUsarCodigoBarras(next);
+                if (next) {
+                  setTimeout(() => scannerInputRef.current?.focus(), 0);
+                }
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                usarCodigoBarras
+                  ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+              title="Activar o desactivar lector/campo de código de barras"
+            >
+              <Barcode className="w-3.5 h-3.5" />
+              <span>Cód. Barras: {usarCodigoBarras ? 'ON' : 'OFF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={cargarHistorialTurnoVendedor}
+              disabled={!cajaActiva}
+              className="bg-slate-800 hover:bg-slate-700 disabled:bg-slate-900 disabled:text-slate-600 text-sky-400 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Receipt className="w-4 h-4" /> Ventas del Turno
+            </button>
+          </div>
         </div>
 
-        {/* Lector / Ingreso manual de código de barras + Enter */}
-        <form
-          onSubmit={handleBuscarPorCodigoBarras}
-          className="bg-slate-900 border border-sky-500/30 rounded-xl p-2.5 flex flex-col sm:flex-row gap-2"
-        >
-          <div className="relative flex-1">
-            <Barcode className="w-4 h-4 absolute left-3 top-2.5 text-sky-400" />
-            <input
-              ref={scannerInputRef}
-              type="text"
-              placeholder="Escanear o escribir código de barras y apretar Enter..."
-              value={codigoEscaneo}
-              onChange={(e) => setCodigoEscaneo(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-4 py-2 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors shrink-0"
+        {/* Lector / Ingreso manual de código de barras (solo cuando el interruptor está ON) */}
+        {usarCodigoBarras && (
+          <form
+            onSubmit={handleBuscarPorCodigoBarras}
+            className="bg-slate-900 border border-sky-500/30 rounded-xl p-2.5 flex flex-col sm:flex-row gap-2"
           >
-            Sumar Código
-          </button>
-        </form>
+            <div className="relative flex-1">
+              <Barcode className="w-4 h-4 absolute left-3 top-2.5 text-sky-400" />
+              <input
+                ref={scannerInputRef}
+                type="text"
+                placeholder="Escanear o escribir código de barras y apretar Enter..."
+                value={codigoEscaneo}
+                onChange={(e) => setCodigoEscaneo(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-4 py-2 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-colors shrink-0"
+            >
+              Sumar Código
+            </button>
+          </form>
+        )}
 
         {!cajaActiva && (
           <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 p-3 rounded-lg flex items-center gap-2 text-xs font-semibold">
@@ -938,43 +987,32 @@ export const PosView = () => {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
-            <input
-              type="text"
-              placeholder={`Buscar prenda en ${sucursalActiva?.nombre}...`}
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <div className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex gap-1 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setCategoriaFiltro('todos')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+              categoriaFiltro === 'todos'
+                ? 'bg-sky-500 text-slate-950'
+                : 'bg-slate-900 text-slate-400 border border-slate-800'
+            }`}
+          >
+            Todos
+          </button>
+          {categorias.map((cat) => (
             <button
-              onClick={() => setCategoriaFiltro('todos')}
+              key={cat.id}
+              type="button"
+              onClick={() => setCategoriaFiltro(cat.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0 ${
-                categoriaFiltro === 'todos'
+                categoriaFiltro === cat.id
                   ? 'bg-sky-500 text-slate-950'
                   : 'bg-slate-900 text-slate-400 border border-slate-800'
               }`}
             >
-              Todos
+              {cat.nombre}
             </button>
-            {categorias.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setCategoriaFiltro(cat.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0 ${
-                  categoriaFiltro === cat.id
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'bg-slate-900 text-slate-400 border border-slate-800'
-                }`}
-              >
-                {cat.nombre}
-              </button>
-            ))}
-          </div>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[640px] overflow-y-auto pr-1">
@@ -1202,7 +1240,7 @@ export const PosView = () => {
                       <span className="text-xs bg-slate-800 px-2 py-0.5 rounded text-sky-400 font-bold">
                         Talle {v.talles_catalogo?.etiqueta}
                       </span>
-                      {v.barcode && (
+                      {usarCodigoBarras && v.barcode && (
                         <span className="ml-2 text-[10px] font-mono text-slate-500">
                           #{v.barcode}
                         </span>
